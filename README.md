@@ -201,3 +201,7 @@ Adapter le domaine API et le répertoire distant dans `.github/workflows/deploy.
 ## Page publique de confidentialité (28/11/2026)
 
 Le chemin exact `/privacy` est public, y compris avec slash final. Il est réservé à la page légale du module GDPR, si installée, et ne rend aucun sous-chemin public. L'App ne possède ni le contenu de cette page, ni son traitement métier. Sans module, la route n'existe pas. Le test de classification couvre les deux variantes et un sous-chemin protégé.
+
+## Layout GDPR intégré (28/11/2026)
+
+L'hôte découvre facultativement `LayoutRuntime.svelte`, lui confie le contenu et maintient un seul gestionnaire de consentement. En l'absence de ce point d'entrée, l'ancien `Runtime.svelte` reste compatible ; sans GDPR, le layout natif est inchangé. Le footer de confidentialité est limité aux routes publiques ; le profil Users fournit l'onglet Consentements.
