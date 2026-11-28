@@ -197,3 +197,7 @@ Ce dépôt est distribué sous [licence MIT](LICENSE). Le code peut être utilis
 ## Déploiement statique
 
 Adapter le domaine API et le répertoire distant dans `.github/workflows/deploy.yml.exemple`, configurer les secrets GitHub `SSH_HOST`, `SSH_USER`, `SSH_PORT`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, puis renommer le fichier en `deploy.yml`. Le répertoire distant doit être dédié aux fichiers statiques (rsync supprime les fichiers obsolètes). Le workflow est déclenché par le Setup ou manuellement, jamais automatiquement au push.
+
+## Page publique de confidentialité (28/11/2026)
+
+Le chemin exact `/privacy` est public, y compris avec slash final. Il est réservé à la page légale du module GDPR, si installée, et ne rend aucun sous-chemin public. L'App ne possède ni le contenu de cette page, ni son traitement métier. Sans module, la route n'existe pas. Le test de classification couvre les deux variantes et un sous-chemin protégé.
