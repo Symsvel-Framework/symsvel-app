@@ -1,6 +1,6 @@
 # Intégration continue
 
-Depuis le 22/11/2026, la CI des dépôts publics SymSvel s'exécute sur **GitHub-hosted Ubuntu 24.04**, sans runner local. `.github/workflows/ci.yml` utilise Node.js 24, npm et Chromium/Playwright avec ses dépendances système ; déclencheurs : push sur `dev` et `main`, PR vers `main`. `ci.yml.stub` est une archive inactive.
+Depuis le 22/11/2026, la CI des dépôts publics SymSvel s'exécute sur **GitHub-hosted Ubuntu 24.04**, sans runner local. `.github/workflows/ci.yml` utilise Node.js 24, npm et Chromium/Playwright avec ses dépendances système ; déclencheurs : push sur `dev` et `main`, PR vers `dev` et `main` et déclenchement manuel. `ci.yml.stub` est une archive inactive.
 
 Les runners auto-hébergés du mainteneur restent réservés aux dépôts privés `symsvel-packages` et `symsvel-recipes`. Les validations CI ne remplacent pas les crash-tests locaux.
 
@@ -43,3 +43,9 @@ La route temporaire `/ct-remote`, utilisée pour le CT de mise à jour des compo
 ## Point de montage confidentialité facultatif (28/11/2026)
 
 Le layout app monte au plus une fois l'entrée native `src/lib/modules/gdpr/Runtime.svelte` lorsqu'elle est synchronisée par Tooling. Le glob Vite exact fonctionne aussi sans GDPR installé ; aucune importation statique obligatoire, aucun SDK, appel de consentement ou logique métier dans le layout. Le scope app est fixé par l'hôte et la langue provient de la langue UI App ou du navigateur, avec fallback FR. Le layout reste propriété de l'hôte : le module ne l'écrase pas. La CI hôte vérifie le build autonome ; la CI GDPR doit vérifier le build assemblé et le point de montage réel avant intégration. BO inchangé.
+
+## CI and dependency maintenance (2026-11-29)
+
+Pushes to `dev` and `main`, pull requests targeting either branch (opened, synchronize, reopened), and manual dispatch run the existing QA. Feature-branch pushes no longer duplicate PR checks; superseded executions of the same ref are cancelled. A dev-to-main promotion may intentionally validate both the dev commit and the PR merge ref. Release and deployment workflows are unchanged.
+
+The installed npm lockfile is audited with `npm audit --audit-level=low` before the existing build, type checks, lint and browser tests. No vulnerability is ignored. Weekly Dependabot maintenance groups npm and GitHub Actions updates targeting dev. Major upgrades remain explicit compatibility reviews. No automatic merge. The config becomes active on the default branch; confirm acceptance and the first run after promotion. Security updates use the default branch and are not constrained by the version-update PR limit. Coordinate bot PRs with the one-open-PR-per-repository rule. CI does not replace local CT.
