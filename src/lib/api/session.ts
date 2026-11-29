@@ -105,6 +105,19 @@ async function revokeCookie(): Promise<void> {
 
 /** The refresh secret is never returned to or stored by JavaScript. */
 export async function loginApp(email: string, password: string): Promise<AppIdentity> {
+  return authenticateApp('login', { email, password });
+}
+
+/** Module-owned provider exchanges use exactly the native browser session flow. */
+export async function loginExternalApp(provider: string, code: string, state: string, browserProof: string): Promise<AppIdentity> {
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(provider) || !code || code.length > 4096 ||
+    !/^[A-Za-z0-9_-]{43}$/.test(state) || !/^[A-Za-z0-9_-]{43}$/.test(browserProof)) {
+    throw new Error('Invalid external authentication response');
+  }
+  return authenticateApp('external/' + provider, { code, state, browser_proof: browserProof });
+}
+
+async function authenticateApp(operationName: string, payload: object): Promise<AppIdentity> {
   const generation = ++sessionGeneration;
   const previous = [pendingOperation, pendingRefresh?.promise];
   closeSession();
@@ -113,7 +126,7 @@ export async function loginApp(email: string, password: string): Promise<AppIden
   const operation = (async (): Promise<AppIdentity> => {
     await Promise.allSettled(previous);
     if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
-    const access = await browserRequest<unknown>('login', { email, password });
+    const access = await browserRequest<unknown>(operationName, payload);
     if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
     if (validSecondFactor(access)) {
       pendingSecondFactor = access;

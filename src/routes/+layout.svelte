@@ -4,7 +4,7 @@
 	import { uiLanguage } from '../lib/api/locales';
 	import { page } from '$app/state';
 	import AppShell from '../lib/components/AppShell.svelte';
-	import { isPublicAppRoute } from '../lib/app/public-routes';
+	import { isPublicAppRoute, isExternalAuthCallback } from '../lib/app/public-routes';
 	import favicon from '#lib/assets/favicon.svg';
 	import '../app.css';
 	import type { LayoutProps } from './$types';
@@ -20,12 +20,14 @@
 		'../lib/modules/gdpr/Runtime.svelte',
 		{ eager: true, import: 'default' }
 	)['../lib/modules/gdpr/Runtime.svelte'];
+	const externalCallback = $derived(isExternalAuthCallback(page.route.id ?? page.url.pathname));
 	const publicRoute = $derived(isPublicAppRoute(page.route.id ?? page.url.pathname));
 	const pageTitle = $derived(!['/login', '/dashboard', '/forgot-password', '/reset-password', '/verify-email'].includes(page.route.id ?? ''));
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	{#if externalCallback}<meta name="referrer" content="no-referrer" />{/if}
 	{#if pageTitle}<title>{$brandName} App</title>{/if}
 </svelte:head>
 
@@ -37,7 +39,9 @@
 {/if}
 {/snippet}
 
-{#if PrivacyLayout}
+{#if externalCallback}
+	{@render content()}
+{:else if PrivacyLayout}
 	<PrivacyLayout scope="app" language={$uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language)} showFooter={publicRoute}>
 		{@render content()}
 	</PrivacyLayout>

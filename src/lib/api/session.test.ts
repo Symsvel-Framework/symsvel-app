@@ -135,4 +135,51 @@ describe('App browser session', () => {
     await expect(session.appApi('/api/users')).rejects.toMatchObject({ status: 401 });
     expect(await session.currentApp()).toBeNull();
   });
+
+  it('uses the same browser session for an external provider', async () => {
+    mock.mockResolvedValueOnce(tokens).mockResolvedValueOnce(identity);
+    const state = 's'.repeat(43), proof = 'p'.repeat(43);
+    expect(await session.loginExternalApp('google', 'authorization-code', state, proof)).toEqual(identity);
+    expect(mock).toHaveBeenNthCalledWith(1, prefix + 'external/google', {
+      method: 'POST', credentials: 'include',
+      body: JSON.stringify({ code: 'authorization-code', state, browser_proof: proof })
+    });
+    expect(mock).toHaveBeenNthCalledWith(2, '/api/auth/me', { accessToken: tokens.access_token });
+  });
+
+  it('rejects invalid provider paths and incomplete external proofs before network', async () => {
+    const state = 's'.repeat(43), proof = 'p'.repeat(43);
+    await expect(session.loginExternalApp('../refresh', 'code', state, proof)).rejects.toThrow('Invalid external');
+    await expect(session.loginExternalApp('google', '', state, proof)).rejects.toThrow('Invalid external');
+    await expect(session.loginExternalApp('google', 'code', 'invalid', proof)).rejects.toThrow('Invalid external');
+    await expect(session.loginExternalApp('google', 'code', state, 'invalid')).rejects.toThrow('Invalid external');
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  it('routes an external challenge through native 2FA without restoring a previous session', async () => {
+    const challenge = { second_factor_required: true, challenge: 'b'.repeat(43), challenge_expires_at: '2099-01-01T00:00:00Z', enrollment_required: false };
+    mock.mockResolvedValueOnce(challenge);
+    await expect(session.loginExternalApp('google', 'code', 's'.repeat(43), 'p'.repeat(43))).rejects.toBeInstanceOf(session.SecondFactorRequired);
+    expect(await session.currentApp()).toBeNull();
+    expect(session.pendingAppSecondFactor()).toEqual(challenge);
+    mock.mockResolvedValueOnce(tokens).mockResolvedValueOnce(identity);
+    expect(await session.completeAppSecondFactor('123456')).toEqual([]);
+    expect(session.pendingAppSecondFactor()).toBeNull();
+    expect(mock.mock.calls.map(([path]) => path)).toEqual([prefix + 'external/google', prefix + 'second-factor', '/api/auth/me']);
+  });
+
+  it('discards a superseded external login response and revokes its cookie', async () => {
+    const deferred = Promise.withResolvers<typeof tokens>();
+    const started = Promise.withResolvers<void>();
+    mock.mockImplementationOnce(() => { started.resolve(); return deferred.promise; }).mockResolvedValueOnce(undefined);
+    const login = session.loginExternalApp('google', 'code', 's'.repeat(43), 'p'.repeat(43));
+    const rejected = expect(login).rejects.toThrow('superseded');
+    await started.promise;
+    const logout = session.logoutApp();
+    deferred.resolve(tokens);
+    await rejected;
+    await logout;
+    expect(mock.mock.calls.map(([path]) => path)).toEqual([prefix + 'external/google', prefix + 'logout']);
+    expect(await session.currentApp()).toBeNull();
+  });
 });
