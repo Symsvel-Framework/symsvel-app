@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from './client';
 
-describe('BO API client security', () => {
+describe('App API client security', () => {
 	beforeEach(() => {
 		vi.stubEnv('PUBLIC_API_URL', 'https://backend.example.test');
 		vi.stubGlobal('fetch', vi.fn());
@@ -45,6 +45,15 @@ describe('BO API client security', () => {
 		await api('/api/auth/me', { accessToken: 'example-token' });
 		const [, init] = mockedFetch.mock.calls[0];
 		expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer example-token');
+		expect(init?.credentials).toBe('omit');
+	});
+
+	it('allows the explicitly credentialed browser refresh transport', async () => {
+		vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ok: true })));
+		await api('/apiopen/auth/browser/refresh', { method: 'POST', credentials: 'include' });
+		const [, init] = vi.mocked(fetch).mock.calls[0];
+		expect(init?.credentials).toBe('include');
+		expect(new Headers(init?.headers).has('Authorization')).toBe(false);
 	});
 
 	it('rejects protocol-relative URLs without fetching', async () => {

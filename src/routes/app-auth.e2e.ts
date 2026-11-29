@@ -23,7 +23,7 @@ test('verified App login survives a reload and revokes the browser session', asy
     calls.push({ path: 'refresh', authorization: route.request().headers()['authorization'] });
     expect(route.request().postData()).toBeNull();
     expect(route.request().headers()['authorization']).toBeUndefined();
-    if (!active) return route.fulfill({ status: 401, json: { error: { code: 'invalid_session' } } });
+    if (!active || !(await route.request().allHeaders()).cookie?.includes('symsvel-app-refresh-local=browser-test')) return route.fulfill({ status: 401, json: { error: { code: 'invalid_session' } } });
     return route.fulfill({ status: 200, json: tokens });
   });
   await page.route('**/api/auth/me*', async (route) => {
@@ -34,6 +34,7 @@ test('verified App login survives a reload and revokes the browser session', asy
   });
   await page.route('**/apiopen/auth/browser/logout*', async (route) => {
     calls.push({ path: 'logout', authorization: route.request().headers()['authorization'] });
+    expect((await route.request().allHeaders()).cookie).toContain('symsvel-app-refresh-local=browser-test');
     active = false;
     await route.fulfill({ status: 204, headers: { 'Set-Cookie': 'symsvel-app-refresh-local=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' } });
   });
@@ -44,6 +45,9 @@ test('verified App login survives a reload and revokes the browser session', asy
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText('App session verified.')).toBeVisible();
+  const cookie = (await page.context().cookies()).find(c => c.name === 'symsvel-app-refresh-local');
+  expect(cookie?.httpOnly).toBe(true);
+  expect(cookie?.sameSite).toBe('Strict');
   await page.reload();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText('App session verified.')).toBeVisible();
@@ -55,6 +59,7 @@ test('verified App login survives a reload and revokes the browser session', asy
   expect(calls.filter((c) => c.path === 'me').length).toBeGreaterThan(0);
   expect(calls.filter((c) => c.path === 'me').every((c) => c.authorization === 'Bearer ' + access)).toBe(true);
   expect(calls.find((c) => c.path === 'logout')?.authorization).toBeUndefined();
+  expect((await page.context().cookies()).some(c => c.name === 'symsvel-app-refresh-local')).toBe(false);
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/login$/);
 });
