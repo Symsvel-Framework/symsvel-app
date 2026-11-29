@@ -1,245 +1,138 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./client', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./client')>();
-	return { ...actual, api: vi.fn() };
+  const actual = await importOriginal<typeof import('./client')>();
+  return { ...actual, api: vi.fn() };
+});
+import { api, ApiError } from './client';
+
+const mock = vi.mocked(api);
+const tokens = { access_token: 'a'.repeat(43), expires_at: '2099-01-01T00:00:00+00:00', token_type: 'Bearer' } as const;
+const identity = { id: 7, context: 'app' };
+const prefix = '/apiopen/auth/browser/';
+let session: typeof import('./session');
+
+beforeEach(async () => {
+  vi.resetAllMocks();
+  vi.resetModules();
+  session = await import('./session');
 });
 
-import { api, ApiError } from './client';
-import { appApi, currentApp, loginApp, logoutApp } from './session';
+describe('App browser session', () => {
+  it('restores a fresh document with only the HttpOnly cookie', async () => {
+    mock.mockResolvedValueOnce(tokens).mockResolvedValueOnce(identity);
+    expect(await session.currentApp()).toEqual(identity);
+    expect(mock).toHaveBeenNthCalledWith(1, prefix + 'refresh', { method: 'POST', credentials: 'include' });
+    expect(mock).toHaveBeenNthCalledWith(2, '/api/auth/me', { accessToken: tokens.access_token });
+  });
 
-const mockedApi = vi.mocked(api);
-const tokens = {
-	access_token: 'a'.repeat(43),
-	refresh_token: 'b'.repeat(43),
-	expires_at: '2099-01-01T00:00:00+00:00',
-	refresh_expires_at: '2099-02-01T00:00:00+00:00',
-	token_type: 'Bearer'
-};
+  it('logs in, uses only a Bearer for modules, and revokes on logout', async () => {
+    mock.mockResolvedValueOnce(tokens).mockResolvedValueOnce(identity);
+    expect(await session.loginApp('user@example.test', 'password')).toEqual(identity);
+    expect(mock).toHaveBeenNthCalledWith(1, prefix + 'login', { method: 'POST', credentials: 'include', body: JSON.stringify({ email: 'user@example.test', password: 'password' }) });
+    mock.mockResolvedValueOnce({ data: [1, 2] });
+    expect(await session.appApi('/api/users')).toEqual({ data: [1, 2] });
+    expect(mock).toHaveBeenLastCalledWith('/api/users', { credentials: 'omit', accessToken: tokens.access_token });
+    mock.mockResolvedValueOnce(undefined);
+    await session.logoutApp();
+    expect(mock).toHaveBeenLastCalledWith(prefix + 'logout', { method: 'POST', credentials: 'include' });
+    expect(await session.currentApp()).toBeNull();
+  });
 
-describe('ephemeral App session', () => {
-	beforeEach(async () => {
-		vi.resetAllMocks();
-		await logoutApp();
-		vi.resetAllMocks();
-	});
+  it('shares a single refresh between concurrent callers', async () => {
+    const deferred = Promise.withResolvers<typeof tokens>();
+    mock.mockResolvedValueOnce(deferred.promise);
+    const first = session.currentApp();
+    const second = session.currentApp();
+    deferred.resolve(tokens);
+    mock.mockResolvedValue(identity);
+    expect(await Promise.all([first, second])).toEqual([identity, identity]);
+    expect(mock.mock.calls.filter(([path]) => path === prefix + 'refresh')).toHaveLength(1);
+  });
 
-	it('verifies login, checks identity and revokes on logout', async () => {
-		mockedApi.mockResolvedValueOnce(tokens).mockResolvedValueOnce({ id: 7, context: 'app' });
-		expect(await loginApp('admin@example.test', 'password')).toEqual({ id: 7, context: 'app' });
-		mockedApi.mockResolvedValueOnce({ id: 7, context: 'app' });
-		expect(await currentApp()).toEqual({ id: 7, context: 'app' });
-		mockedApi.mockResolvedValueOnce(undefined);
-		await logoutApp();
-		expect(mockedApi).toHaveBeenLastCalledWith('/api/auth/logout', {
-			method: 'POST',
-			accessToken: tokens.access_token,
-			body: JSON.stringify({ refresh_token: tokens.refresh_token })
-		});
-		expect(await currentApp()).toBeNull();
-	});
+  it('rotates expiring access without a JS refresh token', async () => {
+    mock.mockResolvedValueOnce({ ...tokens, expires_at: new Date(Date.now() + 1_000).toISOString() }).mockResolvedValueOnce(identity);
+    await session.loginApp('user@example.test', 'password');
+    const renewed = { ...tokens, access_token: 'c'.repeat(43) };
+    mock.mockResolvedValueOnce(renewed).mockResolvedValueOnce(identity);
+    expect(await session.currentApp()).toEqual(identity);
+    expect(mock).toHaveBeenCalledWith(prefix + 'refresh', { method: 'POST', credentials: 'include' });
+    expect(mock).toHaveBeenLastCalledWith('/api/auth/me', { accessToken: renewed.access_token });
+  });
 
-	it('never restores a login response arriving after logout', async () => {
-		const deferred = Promise.withResolvers<typeof tokens>();
-		mockedApi.mockResolvedValueOnce(deferred.promise);
-		const pending = loginApp('admin@example.test', 'password');
-		await logoutApp();
-		deferred.resolve(tokens);
-		await expect(pending).rejects.toThrow('superseded');
-		expect(await currentApp()).toBeNull();
-	});
+  it('rejects an invalid cookie and stops repeated restoration in this document', async () => {
+    mock.mockRejectedValueOnce(new ApiError('Invalid', 401, 'invalid_session'));
+    expect(await session.currentApp()).toBeNull();
+    expect(await session.currentApp()).toBeNull();
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
 
-	it('rotates expiring tokens before checking App identity', async () => {
-		const expiring = { ...tokens, expires_at: new Date(Date.now() + 1_000).toISOString() };
-		const renewed = { ...tokens, access_token: 'c'.repeat(43), refresh_token: 'd'.repeat(43) };
-		mockedApi.mockResolvedValueOnce(expiring).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		mockedApi.mockResolvedValueOnce(renewed).mockResolvedValueOnce({ id: 7, context: 'app' });
-		expect(await currentApp()).toEqual({ id: 7, context: 'app' });
-		expect(mockedApi).toHaveBeenCalledWith('/apiopen/auth/refresh', {
-			method: 'POST',
-			public: true,
-			body: JSON.stringify({ refresh_token: expiring.refresh_token })
-		});
-		expect(mockedApi).toHaveBeenLastCalledWith('/api/auth/me', {
-			accessToken: renewed.access_token
-		});
-	});
+  it.each([null, { ...tokens, refresh_token: 'leak' }, { ...tokens, refresh_expires_at: '2099-01-01' }, { ...tokens, expires_at: '2000-01-01' }])('rejects malformed or exposed access credentials: %j', async (bad) => {
+    mock.mockResolvedValueOnce(bad).mockResolvedValueOnce(undefined);
+    await expect(session.loginApp('user@example.test', 'password')).rejects.toThrow('Invalid authentication response');
+    expect(mock).toHaveBeenLastCalledWith(prefix + 'logout', { method: 'POST', credentials: 'include' });
+    expect(await session.currentApp()).toBeNull();
+  });
 
-	it('shares one refresh across concurrent App checks', async () => {
-		const expiring = { ...tokens, expires_at: new Date(Date.now() + 1_000).toISOString() };
-		const renewed = { ...tokens, access_token: 'c'.repeat(43), refresh_token: 'd'.repeat(43) };
-		mockedApi.mockResolvedValueOnce(expiring).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		const deferred = Promise.withResolvers<typeof tokens>();
-		mockedApi.mockResolvedValueOnce(deferred.promise);
-		const first = currentApp();
-		const second = currentApp();
-		deferred.resolve(renewed);
-		mockedApi.mockResolvedValue({ id: 7, context: 'app' });
-		expect(await Promise.all([first, second])).toEqual([
-			{ id: 7, context: 'app' },
-			{ id: 7, context: 'app' }
-		]);
-		expect(mockedApi.mock.calls.filter(([path]) => path === '/apiopen/auth/refresh')).toHaveLength(1);
-	});
+  it.each([null, { id: 7, context: 'bo' }])('rejects an invalid App identity: %j', async (bad) => {
+    mock.mockResolvedValueOnce(tokens).mockResolvedValueOnce(bad).mockResolvedValueOnce(undefined);
+    await expect(session.loginApp('user@example.test', 'password')).rejects.toThrow('Invalid App identity');
+    expect(mock).toHaveBeenLastCalledWith(prefix + 'logout', { method: 'POST', credentials: 'include' });
+    expect(await session.currentApp()).toBeNull();
+  });
 
-	it('never restores a refresh response arriving after logout', async () => {
-		const expiring = { ...tokens, expires_at: new Date(Date.now() + 1_000).toISOString() };
-		const renewed = { ...tokens, access_token: 'c'.repeat(43), refresh_token: 'd'.repeat(43) };
-		mockedApi.mockResolvedValueOnce(expiring).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		const deferred = Promise.withResolvers<typeof tokens>();
-		mockedApi.mockResolvedValueOnce(deferred.promise);
-		const pending = currentApp();
-		mockedApi.mockResolvedValueOnce(undefined);
-		await logoutApp();
-		deferred.resolve(renewed);
-		expect(await pending).toBeNull();
-		expect(await currentApp()).toBeNull();
-	});
+  it('waits for a pending refresh before revoking the cookie and discards its response', async () => {
+    const deferred = Promise.withResolvers<typeof tokens>();
+    mock.mockResolvedValueOnce(deferred.promise).mockResolvedValueOnce(undefined);
+    const current = session.currentApp();
+    const logout = session.logoutApp();
+    deferred.resolve(tokens);
+    expect(await current).toBeNull();
+    await logout;
+    expect(mock.mock.calls.map(([path]) => path)).toEqual([prefix + 'refresh', prefix + 'logout']);
+    expect(await session.currentApp()).toBeNull();
+  });
 
-	it('rejects an already expired login token', async () => {
-		mockedApi.mockResolvedValueOnce({
-			...tokens,
-			expires_at: '2000-01-01T00:00:00+00:00'
-		});
-		await expect(loginApp('admin@example.test', 'password')).rejects.toThrow(
-			'Invalid authentication response'
-		);
-		expect(await currentApp()).toBeNull();
-	});
+  it('waits for a pending login before revoking its cookie', async () => {
+    const deferred = Promise.withResolvers<typeof tokens>();
+    const started = Promise.withResolvers<void>();
+    mock.mockImplementationOnce(() => { started.resolve(); return deferred.promise; }).mockResolvedValueOnce(undefined);
+    const login = session.loginApp('user@example.test', 'password');
+    const rejected = expect(login).rejects.toThrow('superseded');
+    await started.promise;
+    const logout = session.logoutApp();
+    deferred.resolve(tokens);
+    await rejected;
+    await logout;
+    expect(mock.mock.calls.map(([path]) => path)).toEqual([prefix + 'login', prefix + 'logout']);
+  });
 
-	it('closes the session when refresh fails', async () => {
-		const expiring = { ...tokens, expires_at: new Date(Date.now() + 1_000).toISOString() };
-		mockedApi.mockResolvedValueOnce(expiring).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		mockedApi.mockRejectedValueOnce(new Error('invalid_session'));
-		expect(await currentApp()).toBeNull();
-		expect(await currentApp()).toBeNull();
-		expect(mockedApi.mock.calls.filter(([path]) => path === '/apiopen/auth/refresh')).toHaveLength(1);
-	});
+  it('does not restore an old session while a 2FA challenge is pending', async () => {
+    const challenge = { second_factor_required: true, challenge: 'b'.repeat(43), challenge_expires_at: '2099-01-01T00:00:00Z', enrollment_required: false };
+    mock.mockResolvedValueOnce(challenge);
+    await expect(session.loginApp('user@example.test', 'password')).rejects.toBeInstanceOf(session.SecondFactorRequired);
+    expect(await session.currentApp()).toBeNull();
+    expect(session.pendingAppSecondFactor()).toEqual(challenge);
+    mock.mockResolvedValueOnce({ ...tokens, recovery_codes: ['one'] }).mockResolvedValueOnce(identity);
+    expect(await session.completeAppSecondFactor('123456')).toEqual(['one']);
+    expect(session.pendingAppSecondFactor()).toBeNull();
+    expect(mock).toHaveBeenCalledWith(prefix + 'second-factor', { method: 'POST', credentials: 'include', body: JSON.stringify({ challenge: challenge.challenge, code: '123456' }) });
+  });
 
-	it('rejects an expired refresh token at login', async () => {
-		mockedApi.mockResolvedValueOnce({
-			...tokens,
-			refresh_expires_at: '2000-01-01T00:00:00+00:00'
-		});
-		await expect(loginApp('admin@example.test', 'password')).rejects.toThrow(
-			'Invalid authentication response'
-		);
-		expect(mockedApi).toHaveBeenCalledTimes(1);
-	});
+  it('rejects cookie injection, public paths and injected bearer headers', async () => {
+    await expect(session.appApi('/api/users', { credentials: 'include' })).rejects.toThrow('authenticated App path');
+    await expect(session.appApi('/apiopen/users')).rejects.toThrow('authenticated App path');
+    await expect(session.appApi('/api/users', { public: true })).rejects.toThrow('authenticated App path');
+    await expect(session.appApi('/api/users', { accessToken: 'injected' })).rejects.toThrow('authenticated App path');
+    await expect(session.appApi('/api/users', { headers: { Authorization: 'Bearer injected' } })).rejects.toThrow('authenticated App path');
+    expect(mock).not.toHaveBeenCalled();
+  });
 
-	it('rejects a refresh response with an expired access token', async () => {
-		const expiring = { ...tokens, expires_at: new Date(Date.now() + 1_000).toISOString() };
-		mockedApi.mockResolvedValueOnce(expiring).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		mockedApi.mockResolvedValueOnce({ ...tokens, expires_at: '2000-01-01T00:00:00+00:00' });
-		expect(await currentApp()).toBeNull();
-		expect(await currentApp()).toBeNull();
-	});
-
-	it('does not request a refresh when its expiration has passed', async () => {
-		const expiring = {
-			...tokens,
-			expires_at: new Date(Date.now() + 1_000).toISOString(),
-			refresh_expires_at: new Date(Date.now() + 2_000).toISOString()
-		};
-		mockedApi.mockResolvedValueOnce(expiring).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		vi.useFakeTimers();
-		try {
-			vi.setSystemTime(Date.now() + 3_000);
-			expect(await currentApp()).toBeNull();
-			expect(mockedApi.mock.calls.filter(([path]) => path === '/apiopen/auth/refresh')).toHaveLength(
-				0
-			);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it('attaches the current App token to module requests', async () => {
-		mockedApi.mockResolvedValueOnce(tokens).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		mockedApi.mockResolvedValueOnce({ data: [1, 2] });
-		expect(await appApi('/api/admins')).toEqual({ data: [1, 2] });
-		expect(mockedApi).toHaveBeenLastCalledWith('/api/admins', {
-			credentials: 'omit',
-			accessToken: tokens.access_token
-		});
-	});
-
-	it('rejects unauthenticated and public module calls', async () => {
-		await expect(appApi('/api/admins')).rejects.toMatchObject({ status: 401 });
-		await expect(appApi('/apiopen/users')).rejects.toThrow('authenticated App path');
-		await expect(appApi('/api/admins', { public: true })).rejects.toThrow('authenticated App path');
-		await expect(appApi('/api/admins', { accessToken: 'injected' })).rejects.toThrow(
-			'authenticated App path'
-		);
-		expect(mockedApi).not.toHaveBeenCalled();
-	});
-
-	it('invalidates the session after a module request receives 401', async () => {
-		mockedApi.mockResolvedValueOnce(tokens).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		mockedApi.mockRejectedValueOnce(new ApiError('Expired', 401, 'unauthorized'));
-		await expect(appApi('/api/admins')).rejects.toMatchObject({ status: 401 });
-		expect(await currentApp()).toBeNull();
-	});
-
-	it('does not return a module response after logout', async () => {
-		mockedApi.mockResolvedValueOnce(tokens).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		const deferred = Promise.withResolvers<{ data: number[] }>();
-		const requestStarted = Promise.withResolvers<void>();
-		mockedApi.mockImplementationOnce(() => {
-			requestStarted.resolve();
-			return deferred.promise;
-		});
-		const pending = appApi('/api/admins');
-		const rejected = expect(pending).rejects.toMatchObject({ status: 401 });
-		await requestStarted.promise;
-		mockedApi.mockResolvedValueOnce(undefined);
-		await logoutApp();
-		deferred.resolve({ data: [1] });
-		await rejected;
-		expect(await currentApp()).toBeNull();
-	});
-
-	it('rejects a null login response without requesting identity', async () => {
-		mockedApi.mockResolvedValueOnce(null);
-		await expect(loginApp('admin@example.test', 'password')).rejects.toThrow(
-			'Invalid authentication response'
-		);
-		expect(mockedApi).toHaveBeenCalledTimes(1);
-	});
-
-	it('rejects a null identity without retaining tokens', async () => {
-		mockedApi.mockResolvedValueOnce(tokens).mockResolvedValueOnce(null);
-		await expect(loginApp('admin@example.test', 'password')).rejects.toThrow('Invalid App identity');
-		expect(await currentApp()).toBeNull();
-	});
-
-	it('rejects a null refresh response and closes the session', async () => {
-		const expiring = { ...tokens, expires_at: new Date(Date.now() + 1_000).toISOString() };
-		mockedApi.mockResolvedValueOnce(expiring).mockResolvedValueOnce({ id: 7, context: 'app' });
-		await loginApp('admin@example.test', 'password');
-		mockedApi.mockResolvedValueOnce(null);
-		expect(await currentApp()).toBeNull();
-	});
-
-	it('rejects manually injected Authorization headers on module calls', async () => {
-		await expect(
-			appApi('/api/admins', { headers: { Authorization: 'Bearer injected' } })
-		).rejects.toThrow('authenticated App path');
-		expect(mockedApi).not.toHaveBeenCalled();
-	});
-
-	it('rejects a mismatched App identity', async () => {
-		mockedApi.mockResolvedValueOnce(tokens).mockResolvedValueOnce({ id: 7, context: 'bo' });
-		await expect(loginApp('admin@example.test', 'password')).rejects.toThrow('Invalid App identity');
-		expect(await currentApp()).toBeNull();
-	});
+  it('invalidates the session on a module 401', async () => {
+    mock.mockResolvedValueOnce(tokens).mockResolvedValueOnce(identity);
+    await session.loginApp('user@example.test', 'password');
+    mock.mockRejectedValueOnce(new ApiError('Unauthorized', 401));
+    await expect(session.appApi('/api/users')).rejects.toMatchObject({ status: 401 });
+    expect(await session.currentApp()).toBeNull();
+  });
 });

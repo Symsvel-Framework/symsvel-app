@@ -58,7 +58,7 @@ export async function api<T>(path: string, init: ApiRequestInit = {}): Promise<T
 		`${apiBaseUrl()}${localizedApiPath(path, { skipLocales, uiLang, translationLang })}`,
 		{
 			...requestInit,
-			credentials: isPublic ? 'omit' : requestInit.credentials,
+			credentials: isPublic ? 'omit' : (requestInit.credentials ?? 'omit'),
 			headers
 		}
 	);

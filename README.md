@@ -205,3 +205,8 @@ Le chemin exact `/privacy` est public, y compris avec slash final. Il est réser
 ## Layout GDPR intégré (28/11/2026)
 
 L'hôte découvre facultativement `LayoutRuntime.svelte`, lui confie le contenu et maintient un seul gestionnaire de consentement. En l'absence de ce point d'entrée, l'ancien `Runtime.svelte` reste compatible ; sans GDPR, le layout natif est inchangé. Le footer de confidentialité est limité aux routes publiques ; le profil Users fournit l'onglet Consentements.
+
+
+## Transport navigateur App persistant (29/11/2026)
+
+Le transport historique éphémère décrit plus haut est remplacé pour le navigateur par POST /apiopen/auth/browser/{login,second-factor,refresh,logout}. Le secret refresh reste exclusivement dans le cookie HttpOnly de l'API ; le client conserve seulement l'access token court en mémoire. Au rechargement, currentApp restaure une session par le cookie, puis contrôle l'identité App. Les requêtes publiques et métier n'envoient pas les cookies ; les quatre opérations navigateur utilisent credentials: include. Les réponses obsolètes sont invalidées et les opérations locales de cookie sérialisées, y compris entre onglets quand Web Locks est disponible. La rotation serveur reste stricte ; un autre onglet peut devoir se réauthentifier si son access a été révoqué. Une déconnexion réseau échouée ferme la mémoire du document, mais seule la révocation serveur garantit l'invalidation du cookie après reload. Le challenge 2FA reste éphémère, aucun stockage JS des tokens. App et Back doivent être same-site et les origines Setup exactes. Mettre à jour Auth et Back avant App. Tests unitaires et Chromium de rechargement, logout, 2FA et courses ; CT HTTPS/HTTP local et modules assemblés requis.
