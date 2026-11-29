@@ -64,7 +64,7 @@ const labels = {
 };
 export type AuthLabels = (typeof labels)['fr'];
 export function authLabels(lang: string | null | undefined): AuthLabels {
-  const base = lang?.toLowerCase().split('-')[0] === 'en' ? labels.en : labels.fr;
+  const base = lang?.trim().toLowerCase().replace(/_/g, '-').split('-')[0] === 'fr' ? labels.fr : labels.en;
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [
     key,
     Array.isArray(value)

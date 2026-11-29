@@ -5,9 +5,10 @@
 
 	let { password }: { password: string } = $props();
 	const defaults = {"fr":{"length":"12 caractères minimum","upper":"Une lettre majuscule","lower":"Une lettre minuscule","digit":"Un chiffre","symbol":"Un caractère spécial","heading":"Critères du mot de passe","strength":"Force du mot de passe (indicative)","empty":"Non renseigné","veryWeak":"Très faible","weak":"Faible","moderate":"Moyenne","strong":"Bonne","tooLong":"Mot de passe trop long ou caractères non pris en charge.","met":"Satisfait","unmet":"Non satisfait"},"en":{"length":"At least 12 characters","upper":"One uppercase letter","lower":"One lowercase letter","digit":"One digit","symbol":"One special character","heading":"Password requirements","strength":"Password strength (estimate)","empty":"Not entered","veryWeak":"Very weak","weak":"Weak","moderate":"Moderate","strong":"Good","tooLong":"Password is too long or contains unsupported characters.","met":"Met","unmet":"Not met"}};
-	const copy = $derived($uiLanguage?.toLowerCase().startsWith('en') ? defaults.en : defaults.fr);
+	const language = $derived($uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language));
+	const copy = $derived(language.trim().toLowerCase().replace(/_/g, '-').split('-')[0] === 'fr' ? defaults.fr : defaults.en);
 	function tr(key: keyof typeof defaults.fr): string {
-		return generatedTranslation($uiLanguage, 'app.system.password.' + key) ?? copy[key];
+		return generatedTranslation(language, 'app.system.password.' + key) ?? copy[key];
 	}
 	const result = $derived(passwordStrength(password));
 	const rules = $derived([

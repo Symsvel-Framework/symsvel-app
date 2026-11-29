@@ -42,7 +42,7 @@ La route temporaire `/ct-remote`, utilisée pour le CT de mise à jour des compo
 
 ## Point de montage confidentialité facultatif (28/11/2026)
 
-Le layout app monte au plus une fois l'entrée native `src/lib/modules/gdpr/Runtime.svelte` lorsqu'elle est synchronisée par Tooling. Le glob Vite exact fonctionne aussi sans GDPR installé ; aucune importation statique obligatoire, aucun SDK, appel de consentement ou logique métier dans le layout. Le scope app est fixé par l'hôte et la langue provient de la langue UI App ou du navigateur, avec fallback FR. Le layout reste propriété de l'hôte : le module ne l'écrase pas. La CI hôte vérifie le build autonome ; la CI GDPR doit vérifier le build assemblé et le point de montage réel avant intégration. BO inchangé.
+Le layout app monte au plus une fois l'entrée native `src/lib/modules/gdpr/Runtime.svelte` lorsqu'elle est synchronisée par Tooling. Le glob Vite exact fonctionne aussi sans GDPR installé ; aucune importation statique obligatoire, aucun SDK, appel de consentement ou logique métier dans le layout. Le scope app est fixé par l'hôte et la langue provient de la langue UI App ou du navigateur, avec fallback EN. Le layout reste propriété de l'hôte : le module ne l'écrase pas. La CI hôte vérifie le build autonome ; la CI GDPR doit vérifier le build assemblé et le point de montage réel avant intégration. BO inchangé.
 
 ## CI and dependency maintenance (2026-11-29)
 
@@ -53,3 +53,7 @@ The installed npm lockfile is audited with `npm audit --audit-level=low` before 
 ### Qualified npm security update
 
 The blocking npm audit exposed vulnerable SvelteKit, static adapter and lint-tool dependencies. The lockfile was regenerated with `npm audit fix --package-lock-only --ignore-scripts` (no `--force`), then validated on an isolated qualification branch with `npm ci`, a blocking audit, formatting, Chromium, QA and the static build check. Direct dependency constraints remain unchanged. The transitive minimatch upgrade from 10 to 11 follows the updated ESLint and TypeScript ESLint requirements. Only the qualified lockfile is integrated; the temporary qualification workflow is not included on dev.
+
+## English fallback
+
+The App resolver uses the requested normalized base ISO code, then English. Within each candidate language, published overrides, legacy translations and module sources keep their existing priority. Auth and password copy remain bilingual even when no module dictionaries have been assembled. The browser locale and explicitly selected UI language still win; no account language or project customization is rewritten. The API locale defaults to English only when no valid browser language is available. Tests cover French regional locales, unknown locales and absent languages. No session or API contracts change.

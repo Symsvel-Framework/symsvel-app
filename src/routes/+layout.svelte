@@ -38,12 +38,12 @@
 {/snippet}
 
 {#if PrivacyLayout}
-	<PrivacyLayout scope="app" language={$uiLanguage ?? (typeof navigator === 'undefined' ? 'fr' : navigator.language)} showFooter={publicRoute}>
+	<PrivacyLayout scope="app" language={$uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language)} showFooter={publicRoute}>
 		{@render content()}
 	</PrivacyLayout>
 {:else}
 	{@render content()}
 	{#if PrivacyRuntime}
-		<PrivacyRuntime scope="app" language={$uiLanguage ?? (typeof navigator === 'undefined' ? 'fr' : navigator.language)} />
+		<PrivacyRuntime scope="app" language={$uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language)} />
 	{/if}
 {/if}
