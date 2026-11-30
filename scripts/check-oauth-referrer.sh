@@ -54,6 +54,14 @@ check '/google-login/callback?code=fixture&state=fixture' yes
 check '/google-login/callback' yes
 check '/google-login/callback/' yes
 check '/google-login/%63allback?code=fixture' yes
+check '/facebook-login/callback?code=fixture&state=fixture' yes
+check '/facebook-login/callback' yes
+check '/facebook-login/callback/' yes
+check '/facebook-login/%63allback?code=fixture' yes
 check '/login' no
 check '/google-login/callback-other' no
+check '/facebook-login/callback-other' no
+check '/facebook-login/callback/other' no
+check '/facebook-login/private' no
+check '/other/callback' no
 echo 'OAuth callback Referrer-Policy: OK'
