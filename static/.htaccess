@@ -1,3 +1,9 @@
+# Use the original request line: the SPA fallback internally rewrites to index.html.
+# Existing App deployments without mod_headers remain usable; enable it for OAuth.
+<IfModule mod_headers.c>
+Header always set Referrer-Policy "no-referrer" "expr=unescape(%{THE_REQUEST}) =~ m#^[A-Z]+[ \t]+/+google-login/callback/?(?:[?]|[ \t])#"
+</IfModule>
+
 RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

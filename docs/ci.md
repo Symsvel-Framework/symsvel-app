@@ -61,3 +61,18 @@ The App resolver uses the requested normalized base ISO code, then English. With
 ## Connexion externe App (29/11/2026)
 
 Le transport natif session.ts expose loginExternalApp(provider, code, state, browserProof) : validation des entrées puis même opération de session que loginApp (verrou navigateur, génération, 2FA, cookie HttpOnly, validation /me, aucun refresh en JS). Les modules ne gèrent pas les tokens. Login monte les composants facultatifs synchronisés lib/modules/*/LoginAction.svelte, props disabled et onBusyChange ; aucun import obligatoire ni appel fournisseur si le module est absent. Le callback exact /google-login/callback reste public, hors shell et hors runtime GDPR/Tracking, avec meta referrer no-referrer ; le module doit encore retirer les paramètres immédiatement et ne jamais charger de SDK externe sur cette route. Ce lot hôte n'installe aucune route ni aucun bouton Google : l'assemblage du module et les tests navigateur réels restent à faire. Le futur fournisseur Meta réutilisera le transport et le point de montage. Tests unitaires session, preuve invalide, 2FA, supersession/logout et classification des routes. Le déclencheur de branche feat/external-app-login est provisoire pour qualification sans seconde PR pendant la promotion dev → main ; retirer avant intégration.
+
+## Protection HTTP du callback OAuth
+
+L'App statique fournit une règle Apache 2.4 dans static/.htaccess : lorsque mod_headers est chargé, le callback Google reçoit Referrer-Policy: no-referrer dès la réponse HTTP, y compris après le fallback interne index.html. La condition utilise la ligne de requête originale décodée et le chemin exact /google-login/callback (slash final facultatif) ; les autres routes ne sont pas modifiées. Les installations App existantes sans mod_headers restent fonctionnelles, mais ce module Apache doit être activé et AllowOverride FileInfo (ou All) autorisé avant d'activer Google Login. La balise meta du layout reste une défense complémentaire, pas un substitut à l'en-tête HTTP. Ne pas journaliser les paramètres OAuth dans les accès du serveur/proxy.
+
+Pour Nginx, intégrer au vhost App une location dédiée (adapter les en-têtes de sécurité déjà présents : add_header dans une location peut annuler leur héritage) :
+
+```nginx
+location ~ ^/google-login/callback/?$ {
+    add_header Referrer-Policy "no-referrer" always;
+    try_files /index.html =404;
+}
+```
+
+Le fichier index.html doit être résolu dans cette location et non par un nouveau fallback interne qui ferait perdre l'en-tête. Ne pas remplacer la configuration globale du projet. Les autres serveurs/CDN doivent garantir le même en-tête sur la réponse initiale du callback. Vérifier l'URL déployée avec curl sur un code/state fictif, avec et sans query string, et les en-têtes de sécurité existants. La CI vérifie le build Apache avec un serveur local isolé (scripts/check-oauth-referrer.sh), en testant également les routes voisines ; la configuration Nginx et les hébergements réels restent à valider au CT. Aucun changement de la politique cookie ou du backend.
