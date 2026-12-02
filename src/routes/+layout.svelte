@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { provideProjectBrand } from '../lib/branding';
-	import type { Component, Snippet } from 'svelte';
+	import { onMount, type Component, type Snippet } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { apiBaseUrl } from '../lib/api/client';
+	import { maintenanceState, probeMaintenance } from '../lib/api/maintenance';
+	import { generatedTranslation } from '../lib/i18n/generated-translations';
+	import MaintenanceScreen from '#lib/maintenance/MaintenanceScreen.svelte';
 	import { uiLanguage } from '../lib/api/locales';
 	import { page } from '$app/state';
 	import AppShell from '../lib/components/AppShell.svelte';
@@ -22,7 +28,47 @@
 	)['../lib/modules/gdpr/Runtime.svelte'];
 	const externalCallback = $derived(isExternalAuthCallback(page.route.id ?? page.url.pathname));
 	const publicRoute = $derived(isPublicAppRoute(page.route.id ?? page.url.pathname));
-	const pageTitle = $derived(!['/login', '/dashboard', '/forgot-password', '/reset-password', '/verify-email'].includes(page.route.id ?? ''));
+	const pageTitle = $derived(!['/maintenance', '/login', '/dashboard', '/forgot-password', '/reset-password', '/verify-email'].includes(page.route.id ?? ''));
+
+	let ready = $state(false);
+	const maintenanceRoute = $derived((page.route.id ?? page.url.pathname).replace(/\/$/, '') === '/maintenance');
+	const blocked = $derived($maintenanceState === 'technical' || $maintenanceState === 'functional');
+	const waiting = $derived(generatedTranslation($uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language), 'app.system.maintenance.waiting') ?? '');
+
+	onMount(() => {
+		const controller = new AbortController();
+		let pending = false;
+		const check = async () => {
+			if (pending || controller.signal.aborted) return;
+			pending = true;
+			try {
+				await probeMaintenance(apiBaseUrl(), controller.signal);
+			} finally {
+				pending = false;
+				if (!controller.signal.aborted) ready = true;
+			}
+		};
+		void check();
+		const interval = window.setInterval(() => {
+			if (maintenanceRoute || blocked) void check();
+		}, 5000);
+		window.addEventListener('focus', check);
+		return () => {
+			controller.abort();
+			window.clearInterval(interval);
+			window.removeEventListener('focus', check);
+		};
+	});
+
+	$effect(() => {
+		if (!ready) return;
+		if (blocked && !maintenanceRoute) {
+			void goto(resolve('/maintenance'), { replaceState: true });
+		} else if (maintenanceRoute && $maintenanceState === 'open') {
+			// Recheck the session; never replay an OAuth callback or secret URL.
+			void goto(resolve('/dashboard'), { replaceState: true });
+		}
+	});
 </script>
 
 <svelte:head>
@@ -39,7 +85,13 @@
 {/if}
 {/snippet}
 
-{#if externalCallback}
+{#if maintenanceRoute}
+	{@render children()}
+{:else if blocked}
+	<MaintenanceScreen />
+{:else if !ready}
+	<main class="auth-shell"><p role="status">{waiting}</p></main>
+{:else if externalCallback}
 	{@render content()}
 {:else if PrivacyLayout}
 	<PrivacyLayout scope="app" language={$uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language)} showFooter={publicRoute}>

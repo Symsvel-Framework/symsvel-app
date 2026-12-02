@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isPublicAppRoute, isExternalAuthCallback } from './public-routes';
 
 describe('App public routes', () => {
-  it.each(['/', '/login', '/register', '/activate', '/forgot-password', '/reset-password', '/verify-email', '/verify-email-change', '/two-factor', '/privacy', '/privacy/', '/register/', '/google-login/callback', '/google-login/callback/', '/facebook-login/callback', '/facebook-login/callback/'])('keeps %s outside the shell', (path) => {
+  it.each(['/', '/maintenance', '/maintenance/', '/login', '/register', '/activate', '/forgot-password', '/reset-password', '/verify-email', '/verify-email-change', '/two-factor', '/privacy', '/privacy/', '/register/', '/google-login/callback', '/google-login/callback/', '/facebook-login/callback', '/facebook-login/callback/'])('keeps %s outside the shell', (path) => {
     expect(isPublicAppRoute(path)).toBe(true);
   });
   it.each(['/dashboard', '/profile', '/future-module', '/privacy/private', '/google-login/private', '/facebook-login/private', '/facebook-login/callback-other', '/facebook-login/callback/other'])('protects %s with the shell', (path) => {
