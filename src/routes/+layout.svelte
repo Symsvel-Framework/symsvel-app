@@ -4,7 +4,11 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { apiBaseUrl } from '../lib/api/client';
-	import { maintenanceState, probeMaintenance } from '../lib/api/maintenance';
+	import {
+		maintenanceState,
+		probeMaintenance,
+		requiresMaintenanceScreen
+	} from '../lib/api/maintenance';
 	import { generatedTranslation } from '../lib/i18n/generated-translations';
 	import MaintenanceScreen from '#lib/maintenance/MaintenanceScreen.svelte';
 	import { uiLanguage } from '../lib/api/locales';
@@ -32,7 +36,7 @@
 
 	let ready = $state(false);
 	const maintenanceRoute = $derived((page.route.id ?? page.url.pathname).replace(/\/$/, '') === '/maintenance');
-	const blocked = $derived($maintenanceState === 'technical' || $maintenanceState === 'functional');
+	const blocked = $derived(requiresMaintenanceScreen($maintenanceState));
 	const waiting = $derived(generatedTranslation($uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language), 'app.system.maintenance.waiting') ?? '');
 
 	onMount(() => {

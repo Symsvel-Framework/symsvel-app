@@ -110,3 +110,8 @@ EN: GHSA-37g9-w4hg-h9qr (CVE-2026-140009): Vitest Browser transitive development
 FR : les tests App de maintenance vérifient les deux modes, l'absence de renouvellement Auth pendant l'écran autonome, le retour après sonde positive, les dictionnaires natifs et les réponses tardives. Les runtimes optionnels ne sont pas montés pendant l'écran. CT réel et qualification avec modules optionnels installés requis.
 
 EN: App maintenance tests cover both modes, no Auth refresh during the standalone screen, recovery after a positive probe, native dictionaries and late responses. Optional runtimes are not mounted during the screen. Real CT and qualification with optional modules installed are required.
+
+
+FR : un booléen de maintenance explicitement vrai sans mode reconnu donne l'état `active`, distinct d'une disponibilité inconnue. Les trois interfaces affichent alors la page autonome ; seule une maintenance explicitement fonctionnelle permet l'exception de gestion BO. Une réponse API ordinaire ne réduit pas un blocage confirmé ; une sonde fraîche est nécessaire. Tests unitaires de régression ajoutés ; CT conjoint encore requis.
+
+EN: an explicit true maintenance flag without a recognized mode yields `active`, distinct from unknown availability. All three interfaces show the standalone page; only explicit functional maintenance allows the BO management exception. An ordinary API response cannot reduce a confirmed restriction; a fresh probe is required. Regression unit tests added; joint CT remains required.
