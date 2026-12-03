@@ -1,4 +1,5 @@
 import { api, ApiError, type ApiRequestInit } from './client';
+import { binaryError, type BinaryResponseOptions } from './binary';
 
 export type AppIdentity = { id: number; context: 'app' };
 type BrowserAccess = {
@@ -245,4 +246,34 @@ export async function appApi<T>(path: string, init: ApiRequestInit = {}): Promis
 		}
 		throw error;
 	}
+}
+
+/** Bounded private binary GET through the existing authenticated App session. */
+export function appApiBlob(
+	path: string,
+	binary: BinaryResponseOptions,
+	options: Pick<ApiRequestInit, 'signal' | 'uiLang' | 'translationLang' | 'skipLocales'> = {}
+): Promise<Blob> {
+	const pathname = path.split('?', 1)[0];
+	if (
+		!pathname.startsWith('/api/') ||
+		Array.from(path).some((character) => {
+			const code = character.charCodeAt(0);
+			return code <= 32 || code === 127;
+		}) ||
+		path.includes('\\') ||
+		path.includes('#') ||
+		/%(?:2f|5c|2e)/i.test(pathname) ||
+		/(?:^|\/)\.{1,2}(?:\/|$)/.test(pathname)
+	) {
+		return Promise.reject(binaryError('invalidOptions', 400, options.uiLang));
+	}
+	return appApi<Blob>(path, {
+		method: 'GET',
+		binary,
+		signal: options.signal,
+		uiLang: options.uiLang,
+		translationLang: options.translationLang,
+		skipLocales: options.skipLocales
+	});
 }

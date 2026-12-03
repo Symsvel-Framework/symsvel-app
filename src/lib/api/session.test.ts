@@ -183,3 +183,40 @@ describe('App browser session', () => {
     expect(await session.currentApp()).toBeNull();
   });
 });
+
+describe('Native App private binary transport', () => {
+    const binary = { maxBytes: 1024, mimeType: 'image/png' };
+    it('uses the existing App Bearer with no refresh cookie and forwards cancellation', async () => {
+        mock.mockResolvedValueOnce(tokens).mockResolvedValueOnce(identity);
+        await session.loginApp('user@example.test', 'password');
+        const blob = new Blob(['data'], { type: 'image/png' });
+        const signal = new AbortController().signal;
+        mock.mockResolvedValueOnce(blob);
+        expect(await session.appApiBlob('/api/example/document', binary, {signal, uiLang: 'fr'})).toBe(blob);
+        expect(mock).toHaveBeenLastCalledWith('/api/example/document', expect.objectContaining({
+            method: 'GET', binary, signal, uiLang: 'fr', credentials: 'omit', accessToken: tokens.access_token
+        }));
+    });
+    it('rejects other contexts and ambiguous paths before authentication', async () => {
+        for (const path of ['/apibo/example', '/apiopen/example', '/api/../apibo/example',
+            '/api/%2e%2e/example', '/api/example%2ffile', '/api/example%5cfile',
+            '/api/example#fragment', '/api/example'+String.fromCharCode(10)]) {
+            await expect(session.appApiBlob(path, binary)).rejects.toMatchObject({code: 'binary_invalidOptions'});
+        }
+        expect(mock).not.toHaveBeenCalled();
+    });
+    it('discards late binary bytes after logout, without restoring the session', async () => {
+        mock.mockResolvedValueOnce(tokens).mockResolvedValueOnce(identity);
+        await session.loginApp('user@example.test', 'password');
+        const deferred = Promise.withResolvers<Blob>();
+        const started = Promise.withResolvers<void>();
+        mock.mockImplementationOnce(() => { started.resolve(); return deferred.promise; }).mockResolvedValueOnce(undefined);
+        const pending = session.appApiBlob('/api/example/document', binary);
+        const rejected = expect(pending).rejects.toMatchObject({status: 401, code: 'unauthorized'});
+        await started.promise;
+        await session.logoutApp();
+        deferred.resolve(new Blob(['data'], {type: 'image/png'}));
+        await rejected;
+        expect(await session.currentApp()).toBeNull();
+    });
+});

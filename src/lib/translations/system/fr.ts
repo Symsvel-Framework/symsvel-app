@@ -25,5 +25,10 @@ export default {
     "description": "L’application est temporairement indisponible. Merci de votre patience.",
     "checking": "Vérification automatique de la disponibilité…",
     "waiting": "Vérification de la disponibilité…"
+  },
+  "apiBinary": {
+    "invalidOptions": "Requête binaire invalide.",
+    "tooLarge": "La réponse dépasse la taille maximale autorisée.",
+    "invalidResponse": "Réponse binaire invalide."
   }
 } as const;
