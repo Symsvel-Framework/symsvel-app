@@ -18,6 +18,6 @@ it('mounts the optional Users avatar only inside the authenticated account link'
   expect(shell).toContain("'../modules/users/AccountAvatar.svelte'");
   expect(shell).toContain('{#if AccountAvatar && userId !== null}');
   expect(shell).toContain('{#key userId}');
-  expect(shell).toContain('<AccountAvatar language={language} {userId} />');
+  expect(shell).toMatch(/<AccountAvatar\s+(?:language=\{language\}|\{language\})\s+\{userId\}\s*\/>/);
   expect(shell).not.toContain('/api/users/profile/avatar');
 });
