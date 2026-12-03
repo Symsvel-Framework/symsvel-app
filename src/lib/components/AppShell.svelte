@@ -5,11 +5,17 @@
   import type { Path } from '$app/types';
   import { currentApp, logoutApp } from '../api/session';
   import { getProjectBrand } from '../branding';
-  import type { Snippet } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   let { children }: { children: Snippet } = $props();
   import { uiLanguage } from '../api/locales';
   import { authLabels } from '../i18n/auth';
   import { generatedTranslation } from '../i18n/generated-translations';
+
+  // Optional Users-owned presentation, following the native exact-glob
+  // assembly convention. No business API or document handling in the host.
+  const AccountAvatar = import.meta.glob<Component<{ language: string; userId: number }>>(
+    '../modules/users/AccountAvatar.svelte', { eager: true, import: 'default' }
+  )['../modules/users/AccountAvatar.svelte'];
 
   const brandName = getProjectBrand();
   let ready = $state(false);
@@ -50,7 +56,14 @@
       <header class="bo-topbar">
         <span>{host.dashboard} #{userId}</span>
         <div class="app-account-actions">
-          <a href={resolve('/profile' as Path)}>{host.profile}</a>
+          <a href={resolve('/profile' as Path)}>
+            {#if AccountAvatar && userId !== null}
+              {#key userId}
+                <AccountAvatar language={language} {userId} />
+              {/key}
+            {/if}
+            {host.profile}
+          </a>
           <button type="button" onclick={logout}>{t.signOut}</button>
         </div>
       </header>
@@ -63,5 +76,5 @@
 
 <style>
   .app-account-actions { display: flex; align-items: center; gap: 16px; }
-  .app-account-actions a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .app-account-actions a { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 </style>

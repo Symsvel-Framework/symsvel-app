@@ -10,6 +10,11 @@ const tokens = {
 test('verified App login survives a reload and revokes the browser session', async ({ page }) => {
   const calls: { path: string; authorization?: string }[] = [];
   let active = false;
+  let avatarRequests = 0;
+  await page.route('**/api/users/profile/avatar**', route => {
+    avatarRequests++;
+    return route.fulfill({ json: { data: null } });
+  });
   await page.route('**/apiopen/auth/browser/login*', async (route) => {
     const request = route.request();
     calls.push({ path: 'login', authorization: request.headers()['authorization'] });
@@ -52,6 +57,7 @@ test('verified App login survives a reload and revokes the browser session', asy
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText('App session verified.')).toBeVisible();
   expect(calls.filter(c => c.path === 'refresh')).toHaveLength(1);
+  expect(avatarRequests).toBe(0);
   expect(await page.evaluate(() => document.cookie)).not.toContain('symsvel-app-refresh-local');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
