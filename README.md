@@ -9,6 +9,12 @@
 <p align="center"><a href="https://symsvel.com/">Site officiel</a> · <a href="https://doc.symsvel.com/">Documentation développeur</a></p>
 <!-- symsvel-brand:end -->
 
+> [!IMPORTANT]
+> **Vous souhaitez utiliser SymSvel ? Rendez-vous sur [SymSvel CLI](https://github.com/Symsvel-Framework/symsvel-cli).** Ce dépôt est un **composant du framework**, pas un point d'installation autonome. Création de projets, installation des modules et mises à jour passent par la CLI. Les éventuelles commandes Composer, npm ou Symfony décrites ci-dessous concernent le travail des mainteneurs, sauf indication explicite contraire.
+
+> [!WARNING]
+> **SymSvel est en cours de développement.** Les fonctionnalités et procédures peuvent évoluer ou présenter des anomalies. **Utilisation à vos risques et périls.**
+
 Interface **application** SvelteKit du framework SymSvel. Ce dépôt fournit les sources natives de l'interface ; une fois installées dans un projet, les modifications locales appartiennent au projet.
 
 ## Installation dans un projet SymSvel
@@ -227,3 +233,9 @@ EN: an explicit true maintenance flag without a recognized mode yields `active`,
 FR : appApiBlob(path, { maxBytes, mimeType }, { signal, uiLang, translationLang }) transpose le transport binaire BO qualifié sans remplacer le cycle de session App, Web Locks, 2FA ni OAuth. Uniquement GET authentifié /api/, pas /apiopen/ ni /apibo/, pas de cookie de refresh, pas de redirection ou cache, lecture bornée et MIME exact, erreurs JSON bornées, diagnostics app.system.apiBinary FR/EN fallback EN. Les composants Documents restent indépendants de la session ; le métier possède les routes et l'autorisation et détruit les Blob URL au retrait du document. La CI assemble les composants et dictionnaires App réels et simule fetch pour éprouver le transport et la session natifs, dont réponses tardives après logout et maintenance. Le CT avec le vrai Back et la session utilisateur reste requis. Modification sur dev exclusivement, aucune promotion main.
 
 EN: appApiBlob(path, { maxBytes, mimeType }, { signal, uiLang, translationLang }) ports qualified BO binary transport without replacing App session lifecycle, Web Locks, 2FA or OAuth. Authenticated /api/ GET only, no /apiopen/ or /apibo/, no refresh cookie, redirects or cache, bounded reading and exact MIME, bounded JSON errors, app.system.apiBinary FR/EN diagnostics with EN fallback. Documents components remain session-independent; business owns routes and authorization and revokes Blob URLs on removal. CI assembles actual App components and dictionaries and simulates fetch to qualify native transport and session, including late responses after logout and maintenance. Actual Back and user session CT remains required. Dev only, no main promotion.
+
+## Participer et soutenir le projet
+
+SymSvel est un projet en cours de développement. Pour contribuer, proposer une amélioration ou échanger avec le mainteneur : **[xavier@xavier-tezza.fr](mailto:xavier@xavier-tezza.fr)**.
+
+SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière ! 🍺** (lien PayPal à compléter avant l'ouverture publique).
