@@ -127,3 +127,9 @@ EN: the authenticated shell mounts the synchronized Users component `lib/modules
 FR : le test du point de montage accepte la notation explicite et la notation raccourcie des props Svelte, normalisée par Prettier en CI. Il vérifie toujours la transmission de la langue et de l'identité. Aucun changement runtime.
 
 EN: the mount-point test accepts both explicit and shorthand Svelte props, as normalized by Prettier in CI. It still verifies language and identity propagation. No runtime change.
+
+## Correctif minimatch / minimatch security update
+
+FR : `minimatch` est verrouillé en 11.0.10 (GHSA-3924-r96c-gp9w) via `npm update minimatch --package-lock-only --ignore-scripts --no-audit --no-fund`. La CI conserve `npm ci` et `npm audit --audit-level=low`, suivis des contrôles habituels. Aucun changement de contrainte de dépendance directe.
+
+EN: `minimatch` is locked to 11.0.10 (GHSA-3924-r96c-gp9w) using the targeted npm lock update above. CI retains `npm ci`, `npm audit --audit-level=low` and the existing checks. No direct dependency constraint change.
