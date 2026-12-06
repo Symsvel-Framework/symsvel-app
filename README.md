@@ -1,5 +1,14 @@
 # SymSvel APP
 
+<!-- symsvel-brand:start -->
+<p align="center">
+  <a href="https://symsvel.com/"><img src="https://raw.githubusercontent.com/Symsvel-Framework/symsvel-tooling/07264829c404bcaecf1d8ce25c6a71e5beab2ae9/resources/documentation/theme/mark.png" alt="SymSvel Framework" width="48"></a>
+  &nbsp;&nbsp;
+  <a href="https://doc.symsvel.com/"><img src="https://raw.githubusercontent.com/Symsvel-Framework/symsvel-tooling/07264829c404bcaecf1d8ce25c6a71e5beab2ae9/resources/documentation/theme/zeko.webp" alt="Zeko, le gecko SymSvel" width="88"></a>
+</p>
+<p align="center"><a href="https://symsvel.com/">Site officiel</a> · <a href="https://doc.symsvel.com/">Documentation développeur</a></p>
+<!-- symsvel-brand:end -->
+
 > [!IMPORTANT]
 > **Vous souhaitez utiliser SymSvel ? Rendez-vous sur [SymSvel CLI](https://github.com/Symsvel-Framework/symsvel-cli).** Ce dépôt est un **composant du framework**, pas un point d'installation autonome. Création de projets, installation des modules et mises à jour passent par la CLI. Les éventuelles commandes Composer, npm ou Symfony décrites ci-dessous concernent le travail des mainteneurs, sauf indication explicite contraire.
 
@@ -193,7 +202,37 @@ Ce dépôt est distribué sous [licence MIT](LICENSE). Le code peut être utilis
 
 ## Déploiement statique
 
-Adapter le domaine API et le répertoire distant dans `.github/workflows/deploy.yml.exemple`, configurer les secrets GitHub `SSH_HOST`, `SSH_USER`, `SSH_PORT`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, puis renommer le fichier en `deploy.yml`. Le répertoire distant doit être dédié aux fichiers statiques (rsync supprime les fichiers obsolètes). Le workflow est déclenché par le Setup ou manuellement, jamais automatiquement au push.
+Adapter le domaine API et le répertoire distant dans `.github/workflows/deploy.yml.stub`, configurer les secrets GitHub `SSH_HOST`, `SSH_USER`, `SSH_PORT`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, puis renommer le fichier en `deploy.yml`. Le modèle `.stub` est livré dès l’installation du composant et reste inactif tant qu’il n’est pas renommé. Le répertoire distant doit être dédié aux fichiers statiques (rsync supprime les fichiers obsolètes). Le workflow est déclenché par le Setup ou manuellement, jamais automatiquement au push.
+
+## Page publique de confidentialité (28/11/2026)
+
+Le chemin exact `/privacy` est public, y compris avec slash final. Il est réservé à la page légale du module GDPR, si installée, et ne rend aucun sous-chemin public. L'App ne possède ni le contenu de cette page, ni son traitement métier. Sans module, la route n'existe pas. Le test de classification couvre les deux variantes et un sous-chemin protégé.
+
+## Layout GDPR intégré (28/11/2026)
+
+L'hôte découvre facultativement `LayoutRuntime.svelte`, lui confie le contenu et maintient un seul gestionnaire de consentement. En l'absence de ce point d'entrée, l'ancien `Runtime.svelte` reste compatible ; sans GDPR, le layout natif est inchangé. Le footer de confidentialité est limité aux routes publiques ; le profil Users fournit l'onglet Consentements.
+
+
+## Transport navigateur App persistant (29/11/2026)
+
+Le transport historique éphémère décrit plus haut est remplacé pour le navigateur par POST /apiopen/auth/browser/{login,second-factor,refresh,logout}. Le secret refresh reste exclusivement dans le cookie HttpOnly de l'API ; le client conserve seulement l'access token court en mémoire. Au rechargement, currentApp restaure une session par le cookie, puis contrôle l'identité App. Les requêtes publiques et métier n'envoient pas les cookies ; les quatre opérations navigateur utilisent credentials: include. Les réponses obsolètes sont invalidées et les opérations locales de cookie sérialisées, y compris entre onglets quand Web Locks est disponible. La rotation serveur reste stricte ; un autre onglet peut devoir se réauthentifier si son access a été révoqué. Une déconnexion réseau échouée ferme la mémoire du document, mais seule la révocation serveur garantit l'invalidation du cookie après reload. Le challenge 2FA reste éphémère, aucun stockage JS des tokens. App et Back doivent être same-site et les origines Setup exactes. Mettre à jour Auth et Back avant App. Tests unitaires et Chromium de rechargement, logout, 2FA et courses ; CT HTTPS/HTTP local et modules assemblés requis.
+
+## Maintenance native / Native maintenance (ADR 0013)
+
+FR : `/maintenance` est une page statique autonome personnalisable (`src/lib/maintenance/branding.ts`, `MaintenanceScreen.svelte`, favicon, dictionnaires locaux `system.maintenance` FR/EN). App sonde `/api/health` au démarrage sans credentials et sans cache (timeout 4 s), puis toutes les 5 s en maintenance et au retour de focus. Les réponses API centrales signalent les deux modes. En maintenance technique OU fonctionnelle, la page remplace le shell, les pages Auth et les runtimes GDPR/Tracking ; aucun callback OAuth n'est rejoué lors de la reprise. Seule une sonde fraîche confirmant `maintenance: false` permet de revenir au dashboard puis à la connexion si nécessaire. Une panne réseau ou un 503 non qualifié ne confirme ni ne lève la maintenance. Le Back reste l'autorité. L'ancien Back sans métadonnées reste compatible en fonctionnement initial, mais ne permet pas de confirmer la sortie d'un écran maintenance. Les tests navigateur sont simulés ; CT conjoint requis.
+
+EN: `/maintenance` is a standalone customizable static page (`src/lib/maintenance/branding.ts`, `MaintenanceScreen.svelte`, favicon, local FR/EN `system.maintenance` dictionaries). App probes `/api/health` on startup without credentials or caching (4 s timeout), every 5 s during maintenance, and on focus. Central API responses signal both modes. Technical OR functional maintenance replaces the shell, Auth pages and GDPR/Tracking runtimes; no OAuth callback is replayed on recovery. Only a fresh probe confirming `maintenance: false` returns to the dashboard and login if needed. Network failures or unqualified 503s neither confirm nor clear maintenance. Back remains authoritative. Old Back without metadata remains compatible on initial startup but cannot confirm recovery from a maintenance screen. Mocked browser tests require a joint CT.
+
+
+FR : un booléen de maintenance explicitement vrai sans mode reconnu donne l'état `active`, distinct d'une disponibilité inconnue. Les trois interfaces affichent alors la page autonome ; seule une maintenance explicitement fonctionnelle permet l'exception de gestion BO. Une réponse API ordinaire ne réduit pas un blocage confirmé ; une sonde fraîche est nécessaire. Tests unitaires de régression ajoutés ; CT conjoint encore requis.
+
+EN: an explicit true maintenance flag without a recognized mode yields `active`, distinct from unknown availability. All three interfaces show the standalone page; only explicit functional maintenance allows the BO management exception. An ordinary API response cannot reduce a confirmed restriction; a fresh probe is required. Regression unit tests added; joint CT remains required.
+
+## Transport binaire App / App binary transport
+
+FR : appApiBlob(path, { maxBytes, mimeType }, { signal, uiLang, translationLang }) transpose le transport binaire BO qualifié sans remplacer le cycle de session App, Web Locks, 2FA ni OAuth. Uniquement GET authentifié /api/, pas /apiopen/ ni /apibo/, pas de cookie de refresh, pas de redirection ou cache, lecture bornée et MIME exact, erreurs JSON bornées, diagnostics app.system.apiBinary FR/EN fallback EN. Les composants Documents restent indépendants de la session ; le métier possède les routes et l'autorisation et détruit les Blob URL au retrait du document. La CI assemble les composants et dictionnaires App réels et simule fetch pour éprouver le transport et la session natifs, dont réponses tardives après logout et maintenance. Le CT avec le vrai Back et la session utilisateur reste requis. Modification sur dev exclusivement, aucune promotion main.
+
+EN: appApiBlob(path, { maxBytes, mimeType }, { signal, uiLang, translationLang }) ports qualified BO binary transport without replacing App session lifecycle, Web Locks, 2FA or OAuth. Authenticated /api/ GET only, no /apiopen/ or /apibo/, no refresh cookie, redirects or cache, bounded reading and exact MIME, bounded JSON errors, app.system.apiBinary FR/EN diagnostics with EN fallback. Documents components remain session-independent; business owns routes and authorization and revokes Blob URLs on removal. CI assembles actual App components and dictionaries and simulates fetch to qualify native transport and session, including late responses after logout and maintenance. Actual Back and user session CT remains required. Dev only, no main promotion.
 
 ## Participer et soutenir le projet
 

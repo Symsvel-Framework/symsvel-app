@@ -1,11 +1,10 @@
 import { api, ApiError, type ApiRequestInit } from './client';
+import { binaryError, type BinaryResponseOptions } from './binary';
 
 export type AppIdentity = { id: number; context: 'app' };
-type LoginTokens = {
+type BrowserAccess = {
 	access_token: string;
-	refresh_token: string;
 	expires_at: string;
-	refresh_expires_at: string;
 	token_type: 'Bearer';
 };
 
@@ -40,192 +39,173 @@ function validSecondFactor(value: unknown): value is SecondFactorChallenge {
 		typeof data.enrollment_required === 'boolean';
 }
 
-let session: LoginTokens | null = null;
+let session: BrowserAccess | null = null;
 let sessionGeneration = 0;
-let pendingRefresh: {
-	generation: number;
-	tokens: LoginTokens;
-	promise: Promise<LoginTokens | null>;
-} | null = null;
+let pendingRefresh: { generation: number; promise: Promise<BrowserAccess | null> } | null = null;
+let pendingOperation: Promise<unknown> | null = null;
+// A fresh document may restore its cookie. Explicit logout or a rejected session
+// closes the current document until the next explicit login.
+let restoreAllowed = true;
 
-async function accessTokens(): Promise<LoginTokens | null> {
-	const current = session;
-	const generation = sessionGeneration;
-	if (!current) return null;
-	if (Date.parse(current.expires_at) > Date.now() + 30_000) return current;
-	if (Date.parse(current.refresh_expires_at) <= Date.now()) {
-		if (generation === sessionGeneration && session === current) session = null;
-		return null;
-	}
-	if (pendingRefresh?.generation === generation && pendingRefresh.tokens === current) {
-		return pendingRefresh.promise;
-	}
-	const refresh = (async (): Promise<LoginTokens | null> => {
-		try {
-			const next = await api<LoginTokens>('/apiopen/auth/refresh', {
-				method: 'POST',
-				public: true,
-				body: JSON.stringify({ refresh_token: current.refresh_token })
-			});
-			if (generation !== sessionGeneration || session !== current) return null;
-			if (
-				!next ||
-				next.token_type !== 'Bearer' ||
-				!next.access_token ||
-				!next.refresh_token ||
-				!Number.isFinite(Date.parse(next.expires_at)) ||
-				!Number.isFinite(Date.parse(next.refresh_expires_at)) ||
-				Date.parse(next.expires_at) <= Date.now() ||
-				Date.parse(next.refresh_expires_at) <= Date.now()
-			) {
-				session = null;
-				return null;
-			}
-			session = next;
-			return next;
-		} catch {
-			if (generation === sessionGeneration && session === current) session = null;
-			return null;
-		}
-	})();
-	pendingRefresh = { generation, tokens: current, promise: refresh };
-	try {
-		return await refresh;
-	} finally {
-		if (pendingRefresh?.promise === refresh) pendingRefresh = null;
-	}
+function validAccess(value: unknown): value is BrowserAccess {
+  if (!value || typeof value !== 'object') return false;
+  const access = value as Partial<BrowserAccess>;
+  return access.token_type === 'Bearer' &&
+    typeof access.access_token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(access.access_token) &&
+    typeof access.expires_at === 'string' && Number.isFinite(Date.parse(access.expires_at)) &&
+    Date.parse(access.expires_at) > Date.now() && !('refresh_token' in value) && !('refresh_expires_at' in value);
+}
+function validIdentity(value: AppIdentity | null): value is AppIdentity {
+  return !!value && value.context === 'app' && Number.isInteger(value.id) && value.id > 0;
+}
+function closeSession(): void {
+  session = null;
+  restoreAllowed = false;
 }
 
-/**
- * Ephemeral App session. No localStorage, sessionStorage or persistent JS cookies.
- * A full reload intentionally requires a new login until the server-side cookie
- * transport has been validated.
- */
+// Cookie-mutating requests in the same origin are serialized where Web Locks
+// are available. The server remains responsible for atomic rotation and replay.
+async function browserRequest<T>(operation: string, body?: object): Promise<T> {
+  const send = () => api<T>('/apiopen/auth/browser/' + operation, {
+    method: 'POST', credentials: 'include', ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    return navigator.locks.request('symsvel.app.browser-session', send);
+  }
+  return send();
+}
+async function renew(): Promise<BrowserAccess | null> {
+  const generation = sessionGeneration;
+  if (!restoreAllowed || pendingOperation || pendingAppSecondFactor()) return null;
+  if (pendingRefresh?.generation === generation) return pendingRefresh.promise;
+  const promise = (async (): Promise<BrowserAccess | null> => {
+    try {
+      const access = await browserRequest<unknown>('refresh');
+      if (generation !== sessionGeneration) return null;
+      if (!validAccess(access)) { closeSession(); return null; }
+      session = access;
+      return access;
+    } catch {
+      if (generation === sessionGeneration) closeSession();
+      return null;
+    }
+  })();
+  pendingRefresh = { generation, promise };
+  try { return await promise; }
+  finally { if (pendingRefresh?.promise === promise) pendingRefresh = null; }
+}
+async function accessTokens(): Promise<BrowserAccess | null> {
+  if (!restoreAllowed || pendingOperation || pendingAppSecondFactor()) return null;
+  const current = session;
+  return current && Date.parse(current.expires_at) > Date.now() + 30_000 ? current : renew();
+}
+async function revokeCookie(): Promise<void> {
+  try { await browserRequest<void>('logout'); }
+  catch { /* Local session stays closed; server revocation requires connectivity. */ }
+}
+
+/** The refresh secret is never returned to or stored by JavaScript. */
 export async function loginApp(email: string, password: string): Promise<AppIdentity> {
-	const generation = ++sessionGeneration;
-	pendingRefresh = null;
-	session = null;
-	pendingSecondFactor = null;
-	const tokens = await api<LoginTokens | SecondFactorChallenge>('/apiopen/auth/login', {
-		method: 'POST',
-		public: true,
-		body: JSON.stringify({ email, password })
-	});
-	if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
-	if (validSecondFactor(tokens)) {
-		pendingSecondFactor = tokens;
-		throw new SecondFactorRequired();
-	}
-	if (
-		!tokens ||
-		tokens.token_type !== 'Bearer' ||
-		!tokens.access_token ||
-		!tokens.refresh_token ||
-		!Number.isFinite(Date.parse(tokens.expires_at)) ||
-		!Number.isFinite(Date.parse(tokens.refresh_expires_at)) ||
-		Date.parse(tokens.expires_at) <= Date.now() ||
-		Date.parse(tokens.refresh_expires_at) <= Date.now()
-	) {
-		throw new Error('Invalid authentication response');
-	}
-	if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
-	try {
-		const identity = await api<AppIdentity>('/api/auth/me', {
-			accessToken: tokens.access_token
-		});
-		if (
-			!identity ||
-			identity.context !== 'app' ||
-			!Number.isInteger(identity.id) ||
-			identity.id < 1
-		) {
-			throw new Error('Invalid App identity');
-		}
-		if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
-		session = tokens;
-		return identity;
-	} catch (error) {
-		if (generation === sessionGeneration) session = null;
-		throw error;
-	}
+  return authenticateApp('login', { email, password });
 }
 
-/**
- * Complete a single-use 2FA challenge. No App token is stored until the
- * identity has been checked using the normal Auth endpoint.
- */
+/** Module-owned provider exchanges use exactly the native browser session flow. */
+export async function loginExternalApp(provider: string, code: string, state: string, browserProof: string): Promise<AppIdentity> {
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(provider) || !code || code.length > 4096 ||
+    !/^[A-Za-z0-9_-]{43}$/.test(state) || !/^[A-Za-z0-9_-]{43}$/.test(browserProof)) {
+    throw new Error('Invalid external authentication response');
+  }
+  return authenticateApp('external/' + provider, { code, state, browser_proof: browserProof });
+}
+
+async function authenticateApp(operationName: string, payload: object): Promise<AppIdentity> {
+  const generation = ++sessionGeneration;
+  const previous = [pendingOperation, pendingRefresh?.promise];
+  closeSession();
+  pendingSecondFactor = null;
+  pendingRefresh = null;
+  const operation = (async (): Promise<AppIdentity> => {
+    await Promise.allSettled(previous);
+    if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
+    const access = await browserRequest<unknown>(operationName, payload);
+    if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
+    if (validSecondFactor(access)) {
+      pendingSecondFactor = access;
+      throw new SecondFactorRequired();
+    }
+    try {
+      if (!validAccess(access)) throw new Error('Invalid authentication response');
+      const identity = await api<AppIdentity>('/api/auth/me', { accessToken: access.access_token });
+      if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
+      if (!validIdentity(identity)) throw new Error('Invalid App identity');
+      session = access;
+      restoreAllowed = true;
+      return identity;
+    } catch (error) {
+      if (generation === sessionGeneration) { closeSession(); await revokeCookie(); }
+      throw error;
+    }
+  })();
+  pendingOperation = operation;
+  try { return await operation; }
+  finally { if (pendingOperation === operation) pendingOperation = null; }
+}
+
+/** Complete a single-use challenge with the same cookie transport. */
 export async function completeAppSecondFactor(code: string): Promise<string[]> {
-	const pending = pendingAppSecondFactor();
-	if (!pending) throw new Error('No active second-factor challenge.');
-	const generation = sessionGeneration;
-	const tokens = await api<LoginTokens & { recovery_codes?: string[] }>(
-		'/apiopen/auth/second-factor', {
-			method: 'POST',
-			public: true,
-			body: JSON.stringify({ challenge: pending.challenge, code })
-		}
-	);
-	if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
-	if (!tokens || tokens.token_type !== 'Bearer' ||
-		!tokens.access_token || !tokens.refresh_token ||
-		!Number.isFinite(Date.parse(tokens.expires_at)) ||
-		!Number.isFinite(Date.parse(tokens.refresh_expires_at)) ||
-		Date.parse(tokens.expires_at) <= Date.now() ||
-		Date.parse(tokens.refresh_expires_at) <= Date.now()) {
-		throw new Error('Invalid second-factor response');
-	}
-	const identity = await api<AppIdentity>('/api/auth/me', { accessToken: tokens.access_token });
-	if (generation !== sessionGeneration || identity.context !== 'app' ||
-		!Number.isInteger(identity.id) || identity.id < 1) {
-		throw new Error('Invalid App identity after 2FA');
-	}
-	session = {
-		access_token: tokens.access_token,
-		refresh_token: tokens.refresh_token,
-		expires_at: tokens.expires_at,
-		refresh_expires_at: tokens.refresh_expires_at,
-		token_type: tokens.token_type
-	};
-	pendingSecondFactor = null;
-	return Array.isArray(tokens.recovery_codes) ? tokens.recovery_codes : [];
+  const pending = pendingAppSecondFactor();
+  if (!pending || pendingOperation) throw new Error('No active second-factor challenge.');
+  const generation = sessionGeneration;
+  const operation = (async (): Promise<string[]> => {
+    const access = await browserRequest<BrowserAccess & { recovery_codes?: string[] }>('second-factor', { challenge: pending.challenge, code });
+    if (generation !== sessionGeneration) throw new Error('Authentication request superseded');
+    pendingSecondFactor = null;
+    try {
+      if (!validAccess(access)) throw new Error('Invalid second-factor response');
+      const identity = await api<AppIdentity>('/api/auth/me', { accessToken: access.access_token });
+      if (generation !== sessionGeneration || !validIdentity(identity)) throw new Error('Invalid App identity after 2FA');
+      session = { access_token: access.access_token, expires_at: access.expires_at, token_type: 'Bearer' };
+      restoreAllowed = true;
+      return Array.isArray(access.recovery_codes) ? access.recovery_codes : [];
+    } catch (error) {
+      if (generation === sessionGeneration) { closeSession(); await revokeCookie(); }
+      throw error;
+    }
+  })();
+  pendingOperation = operation;
+  try { return await operation; }
+  finally { if (pendingOperation === operation) pendingOperation = null; }
 }
 
 export async function currentApp(): Promise<AppIdentity | null> {
-	const current = await accessTokens();
-	const generation = sessionGeneration;
-	if (!current) return null;
-	try {
-		const identity = await api<AppIdentity>('/api/auth/me', {
-			accessToken: current.access_token
-		});
-		if (generation !== sessionGeneration || session !== current) return null;
-		if (identity.context !== 'app' || !Number.isInteger(identity.id) || identity.id < 1) {
-			session = null;
-			return null;
-		}
-		return identity;
-	} catch {
-		if (generation === sessionGeneration && session === current) session = null;
-		return null;
-	}
+  const generation = sessionGeneration;
+  const current = await accessTokens();
+  if (!current || generation !== sessionGeneration) return null;
+  try {
+    const identity = await api<AppIdentity>('/api/auth/me', { accessToken: current.access_token });
+    if (generation !== sessionGeneration || session !== current) return null;
+    if (!validIdentity(identity)) { closeSession(); return null; }
+    return identity;
+  } catch {
+    if (generation === sessionGeneration && session === current) closeSession();
+    return null;
+  }
 }
 
+/** Wait for any old response to set its cookie before revoking it. */
 export async function logoutApp(): Promise<void> {
-	pendingSecondFactor = null;
-	++sessionGeneration;
-	pendingRefresh = null;
-	const previous = session;
-	session = null;
-	if (!previous) return;
-	try {
-		await api<void>('/api/auth/logout', {
-			method: 'POST',
-			accessToken: previous.access_token,
-			body: JSON.stringify({ refresh_token: previous.refresh_token })
-		});
-	} catch {
-		// Fail closed locally even when the network cannot revoke the server token.
-	}
+  const generation = ++sessionGeneration;
+  const previous = [pendingOperation, pendingRefresh?.promise];
+  closeSession();
+  pendingSecondFactor = null;
+  pendingRefresh = null;
+  const operation = (async () => {
+    await Promise.allSettled(previous);
+    if (generation === sessionGeneration) await revokeCookie();
+  })();
+  pendingOperation = operation;
+  try { await operation; }
+  finally { if (pendingOperation === operation) pendingOperation = null; }
 }
 
 /**
@@ -242,9 +222,9 @@ export async function appApi<T>(path: string, init: ApiRequestInit = {}): Promis
 	) {
 		throw new Error('appApi requires an authenticated App path');
 	}
-	const tokens = await accessTokens();
-	if (!tokens) throw new ApiError('Authentication required.', 401, 'unauthorized');
 	const generation = sessionGeneration;
+	const tokens = await accessTokens();
+	if (!tokens || generation !== sessionGeneration) throw new ApiError('Authentication required.', 401, 'unauthorized');
 	try {
 		const result = await api<T>(path, {
 			...init,
@@ -262,8 +242,38 @@ export async function appApi<T>(path: string, init: ApiRequestInit = {}): Promis
 			generation === sessionGeneration &&
 			session === tokens
 		) {
-			session = null;
+			closeSession();
 		}
 		throw error;
 	}
+}
+
+/** Bounded private binary GET through the existing authenticated App session. */
+export function appApiBlob(
+	path: string,
+	binary: BinaryResponseOptions,
+	options: Pick<ApiRequestInit, 'signal' | 'uiLang' | 'translationLang' | 'skipLocales'> = {}
+): Promise<Blob> {
+	const pathname = path.split('?', 1)[0];
+	if (
+		!pathname.startsWith('/api/') ||
+		Array.from(path).some((character) => {
+			const code = character.charCodeAt(0);
+			return code <= 32 || code === 127;
+		}) ||
+		path.includes('\\') ||
+		path.includes('#') ||
+		/%(?:2f|5c|2e)/i.test(pathname) ||
+		/(?:^|\/)\.{1,2}(?:\/|$)/.test(pathname)
+	) {
+		return Promise.reject(binaryError('invalidOptions', 400, options.uiLang));
+	}
+	return appApi<Blob>(path, {
+		method: 'GET',
+		binary,
+		signal: options.signal,
+		uiLang: options.uiLang,
+		translationLang: options.translationLang,
+		skipLocales: options.skipLocales
+	});
 }

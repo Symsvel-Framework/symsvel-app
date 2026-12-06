@@ -19,5 +19,16 @@ export default {
   "dashboard": {
     "title": "My space",
     "loggedIn": "App session verified."
+  },
+  "maintenance": {
+    "title": "Maintenance in progress",
+    "description": "The application is temporarily unavailable. Thank you for your patience.",
+    "checking": "Checking availability automatically…",
+    "waiting": "Checking availability…"
+  },
+  "apiBinary": {
+    "invalidOptions": "Invalid binary request.",
+    "tooLarge": "The response exceeds the maximum permitted size.",
+    "invalidResponse": "Invalid binary response."
   }
 } as const;

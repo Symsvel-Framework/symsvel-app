@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { generatedTranslation, legacyAppSystemKey, lookupGeneratedDictionary } from './generated-translations';
 
 describe('generated translations', () => {
+	it('uses English for unknown or absent locales and keeps French regional locales', () => {
+		expect(generatedTranslation('es-ES', 'app.system.dashboard.title')).toBe('My space');
+		expect(generatedTranslation(null, 'app.system.dashboard.title')).toBe('My space');
+		expect(generatedTranslation('fr_CA', 'app.system.dashboard.title')).toBe('Mon espace');
+	});
 	it('resolves nested keys and rejects unsupported values', () => {
 		const dictionary = { auth: { signIn: 'Connexion', count: 5 } };
 		expect(lookupGeneratedDictionary(dictionary, 'auth.signIn')).toBe('Connexion');
