@@ -18,6 +18,11 @@ describe('localizedApiPath', () => {
 			'/apibo/test?ui_lang=it&page=2&translation_lang=fr#section'
 		);
 	});
+	it('supports four-letter language codes like the native language catalogue', () => {
+		setUiLanguage('abcd');
+		setTranslationLanguage('efgh');
+		expect(localizedApiPath('/api/test')).toBe('/api/test?ui_lang=abcd&translation_lang=efgh');
+	});
 	it('supports overrides and bypass', () => {
 		expect(localizedApiPath('/apiopen/languages', { uiLang: 'en', translationLang: 'es' })).toBe(
 			'/apiopen/languages?ui_lang=en&translation_lang=es'

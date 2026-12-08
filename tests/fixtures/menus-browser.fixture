@@ -26,20 +26,33 @@ test('public shell mounts main/footer and uses exact editorial locale without cr
   await page.goto('/maintenance');
   await expect(page.locator('[data-menu-placement]')).toHaveCount(0);
 });
-test('authenticated App keeps its account controls and mounts both runtime slots',async({page})=>{
+test('authenticated App keeps its account controls and mounts three native runtime slots',async({page})=>{
   const token='a'.repeat(43);
   await page.route('**/api/health',r=>r.fulfill({json:{maintenance:false,data:{status:'ok'}}}));
   await page.route('**/apiopen/auth/browser/refresh*',r=>r.fulfill({json:{access_token:token,expires_at:'2099-01-01T00:00:00Z',token_type:'Bearer'}}));
   await page.route('**/api/auth/me*',r=>r.fulfill({json:{id:7,context:'app'}}));
+  let enabled=true;
+  const placements=new Set<string>();
   await page.route('**/api/menus/runtime/**',r=>{
     expect(r.request().headers().authorization).toBe('Bearer '+token);
-    return r.fulfill({json:{data:{configured:true,items:[node(1,'Runtime link','https://example.test/')]}}});
+    const slot=new URL(r.request().url()).pathname.split('/').pop()!;
+    placements.add(slot);
+    expect(['shell.sidebar','shell.main','shell.footer']).toContain(slot);
+    return r.fulfill({json:{data:{configured:enabled,items:enabled?[node(1,'Runtime link','https://example.test/')]:[]}}});
   });
   await page.goto('/dashboard');
   await expect(page.locator('[data-menu-placement="shell.sidebar"]')).toContainText('Runtime link');
-  await expect(page.locator('[data-menu-placement="shell.topbar"]')).toContainText('Runtime link');
+  await expect(page.locator('[data-menu-placement="shell.main"]')).toContainText('Runtime link');
+  await expect(page.locator('[data-menu-placement="shell.footer"]')).toContainText('Runtime link');
+  expect(placements.size).toBe(3);
+  await expect(page.locator('[data-menu-placement="shell.topbar"]')).toHaveCount(0);
   await expect(page.getByRole('link',{name:'My profile'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
+  enabled=false;
+  await page.reload();
+  await expect(page.getByRole('link',{name:'My profile'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
+  await expect(page.locator('[data-menu-placement]')).toHaveCount(0);
   await page.goto('/login');
   await expect(page.locator('[data-menu-placement]')).toHaveCount(0);
 });
