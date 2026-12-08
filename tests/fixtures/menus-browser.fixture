@@ -1,0 +1,45 @@
+import { expect,test } from '@playwright/test';
+const node=(id:number,label:string,href:string)=>({id,parent:null,kind:'external',label,labelKey:null,href,block:[]});
+test('public shell mounts main/footer and uses exact editorial locale without credentials',async({page})=>{
+  await page.route('**/api/health',r=>r.fulfill({json:{maintenance:false,data:{status:'ok'}}}));
+  await page.route('**/apiopen/project',r=>r.fulfill({json:{data:{name:'Qualification'}}}));
+  let reads=0,auth=0;
+  await page.route('**/apiopen/auth/browser/refresh*',r=>{auth++;return r.fulfill({status:401,json:{error:{code:'unauthorized'}}});});
+  await page.route('**/apiopen/menus/app/**',r=>{
+    reads++;
+    expect(r.request().headers().authorization).toBeUndefined();
+    const url=new URL(r.request().url());
+    expect(url.pathname).toContain('/fr/');
+    const label=url.pathname.endsWith('shell.main')?'Public main':'Public footer';
+    return r.fulfill({json:{data:[node(1,label,'https://example.test/')] }});
+  });
+  await page.route('**/apiopen/contents/app/fr/pages/help*',r=>r.fulfill({json:{data:{
+    id:'a'.repeat(32),kind:'page',locale:'fr',slug:'help',revision:1,title:'Editorial qualification',body:'<p>Published</p>',seo_title:'',seo_description:'',attachments:[]
+  }}}));
+  await page.goto('/pages/fr/help');
+  await expect(page.getByRole('heading',{name:'Editorial qualification'})).toBeVisible();
+  await expect(page.locator('[data-menu-placement="shell.main"]')).toContainText('Public main');
+  await expect(page.locator('[data-menu-placement="shell.footer"]')).toContainText('Public footer');
+  expect(reads).toBeGreaterThanOrEqual(2);
+  expect(auth).toBe(0);
+  await page.route('**/api/health',r=>r.fulfill({status:503,json:{maintenance:true,maintenance_mode:'technical'},headers:{'X-SymSvel-Maintenance':'true','X-SymSvel-Maintenance-Mode':'technical'}}));
+  await page.goto('/maintenance');
+  await expect(page.locator('[data-menu-placement]')).toHaveCount(0);
+});
+test('authenticated App keeps its account controls and mounts both runtime slots',async({page})=>{
+  const token='a'.repeat(43);
+  await page.route('**/api/health',r=>r.fulfill({json:{maintenance:false,data:{status:'ok'}}}));
+  await page.route('**/apiopen/auth/browser/refresh*',r=>r.fulfill({json:{access_token:token,expires_at:'2099-01-01T00:00:00Z',token_type:'Bearer'}}));
+  await page.route('**/api/auth/me*',r=>r.fulfill({json:{id:7,context:'app'}}));
+  await page.route('**/api/menus/runtime/**',r=>{
+    expect(r.request().headers().authorization).toBe('Bearer '+token);
+    return r.fulfill({json:{data:{configured:true,items:[node(1,'Runtime link','https://example.test/')]}}});
+  });
+  await page.goto('/dashboard');
+  await expect(page.locator('[data-menu-placement="shell.sidebar"]')).toContainText('Runtime link');
+  await expect(page.locator('[data-menu-placement="shell.topbar"]')).toContainText('Runtime link');
+  await expect(page.getByRole('link',{name:'My profile'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
+  await page.goto('/login');
+  await expect(page.locator('[data-menu-placement]')).toHaveCount(0);
+});

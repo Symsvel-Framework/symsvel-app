@@ -10,6 +10,7 @@
   import { uiLanguage } from '../api/locales';
   import { authLabels } from '../i18n/auth';
   import { generatedTranslation } from '../i18n/generated-translations';
+  import { menuLocale } from '../menu-locale';
 
   // Optional Users-owned presentation, following the native exact-glob
   // assembly convention. No business API or document handling in the host.
@@ -17,11 +18,16 @@
     '../modules/users/AccountAvatar.svelte', { eager: true, import: 'default' }
   )['../modules/users/AccountAvatar.svelte'];
 
+  const MenuOutlet = import.meta.glob<Component<{locale:string;placement:string;actorId:number}>>(
+    '../modules/menus/AuthenticatedMenuOutlet.svelte',{eager:true,import:'default'}
+  )['../modules/menus/AuthenticatedMenuOutlet.svelte'];
+
   const brandName = getProjectBrand();
   let ready = $state(false);
   let userId = $state<number | null>(null);
   const language = $derived($uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language));
   const t = $derived(authLabels(language));
+  const editorialLocale = $derived(menuLocale(language));
   // Host-only dashboard copy belongs to App.system, not to Auth.
   const host = $derived({
     dashboard: generatedTranslation(language, 'app.system.dashboard.title') ?? t.dashboard,
@@ -49,12 +55,21 @@
   }
 </script>
 
-{#if ready}
+{#if ready && userId !== null}
   <div class="bo-shell" data-app-shell>
-    <aside class="bo-sidebar"><div class="bo-brand">{$brandName} App</div><nav><a href={resolve('/dashboard')}>{host.dashboard}</a></nav></aside>
+    <aside class="bo-sidebar">
+      <div class="bo-brand">{$brandName} App</div>
+      <nav><a href={resolve('/dashboard')}>{host.dashboard}</a></nav>
+      {#if MenuOutlet}
+        <MenuOutlet locale={editorialLocale} placement="shell.sidebar" actorId={userId}/>
+      {/if}
+    </aside>
     <div class="bo-main">
       <header class="bo-topbar">
         <span>{host.dashboard} #{userId}</span>
+        {#if MenuOutlet}
+          <MenuOutlet locale={editorialLocale} placement="shell.topbar" actorId={userId}/>
+        {/if}
         <div class="app-account-actions">
           <a href={resolve('/profile' as Path)}>
             {#if AccountAvatar && userId !== null}
