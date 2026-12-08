@@ -38,10 +38,21 @@ test('authenticated App keeps its account controls and mounts three native runti
     const slot=new URL(r.request().url()).pathname.split('/').pop()!;
     placements.add(slot);
     expect(['shell.sidebar','shell.main','shell.footer']).toContain(slot);
-    return r.fulfill({json:{data:{configured:enabled,items:enabled?[node(1,'Runtime link','https://example.test/')]:[]}}});
+    const items=slot==='shell.sidebar'?[
+      {id:1,parent:null,kind:'group',label:'Runtime group',labelKey:null,href:null,block:[]},
+      {...node(2,'Runtime link','https://example.test/'),parent:1}
+    ]:[node(1,'Runtime link','https://example.test/')];
+    return r.fulfill({json:{data:{configured:enabled,items:enabled?items:[]}}});
   });
   await page.goto('/dashboard');
-  await expect(page.locator('[data-menu-placement="shell.sidebar"]')).toContainText('Runtime link');
+  const sidebar=page.locator('[data-menu-placement="shell.sidebar"]');
+  const group=sidebar.getByRole('button',{name:'Runtime group'});
+  await expect(group).toHaveAttribute('aria-expanded','false');
+  await expect(sidebar.getByRole('link',{name:'Runtime link'})).toHaveCount(0);
+  await group.click();
+  await expect(sidebar.getByRole('link',{name:'Runtime link'})).toBeVisible();
+  await group.click();
+  await expect(group).toHaveAttribute('aria-expanded','false');
   await expect(page.locator('[data-menu-placement="shell.main"]')).toContainText('Runtime link');
   await expect(page.locator('[data-menu-placement="shell.footer"]')).toContainText('Runtime link');
   expect(placements.size).toBe(3);
