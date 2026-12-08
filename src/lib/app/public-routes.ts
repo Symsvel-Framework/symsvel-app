@@ -1,6 +1,6 @@
 /** Public routes must remain accessible before an App session exists. */
 export function isPublicAppRoute(path: string): boolean {
-  return ['/', '/maintenance', '/login', '/register', '/activate', '/forgot-password', '/reset-password', '/verify-email', '/verify-email-change', '/two-factor', '/privacy'].includes(path.replace(/\/$/, '') || '/') || isExternalAuthCallback(path);
+  return ['/', '/maintenance', '/login', '/register', '/activate', '/forgot-password', '/reset-password', '/verify-email', '/verify-email-change', '/two-factor', '/privacy', '/pages/[locale]/[slug]'].includes(path.replace(/\/$/, '') || '/') || isExternalAuthCallback(path);
 }
 
 /** OAuth callbacks must never mount third-party tracking before consuming their URL. */
