@@ -68,7 +68,7 @@
       <header class="bo-topbar">
         <span>{host.dashboard} #{userId}</span>
         {#if MenuOutlet}
-          <MenuOutlet locale={editorialLocale} placement="shell.topbar" actorId={userId}/>
+          <MenuOutlet locale={editorialLocale} placement="shell.main" actorId={userId}/>
         {/if}
         <div class="app-account-actions">
           <a href={resolve('/profile' as Path)}>
@@ -83,6 +83,9 @@
         </div>
       </header>
       <main class="bo-content">{@render children()}</main>
+      {#if MenuOutlet}
+        <MenuOutlet locale={editorialLocale} placement="shell.footer" actorId={userId}/>
+      {/if}
     </div>
   </div>
 {:else}
