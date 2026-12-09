@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { apiBaseUrl } from '../lib/api/client';
+	import { menuLocale } from '../lib/menu-locale';
 	import {
 		maintenanceState,
 		probeMaintenance,
@@ -26,12 +27,27 @@
 		'../lib/modules/gdpr/LayoutRuntime.svelte',
 		{ eager: true, import: 'default' }
 	)['../lib/modules/gdpr/LayoutRuntime.svelte'];
+	const MenuOutlet = import.meta.glob<Component<{ locale: string; placement: string }>>(
+		'../lib/modules/menus/MenuOutlet.svelte',
+		{ eager: true, import: 'default' }
+	)['../lib/modules/menus/MenuOutlet.svelte'];
 	const PrivacyRuntime = import.meta.glob<Component<{ scope: 'app' | 'front'; language?: string }>>(
 		'../lib/modules/gdpr/Runtime.svelte',
 		{ eager: true, import: 'default' }
 	)['../lib/modules/gdpr/Runtime.svelte'];
 	const externalCallback = $derived(isExternalAuthCallback(page.route.id ?? page.url.pathname));
 	const publicRoute = $derived(isPublicAppRoute(page.route.id ?? page.url.pathname));
+	const publicMenuPage = $derived(
+		['/', '/privacy', '/pages/[locale]/[slug]'].includes(page.route.id ?? page.url.pathname)
+	);
+	const editorialLocale = $derived(
+		menuLocale(
+			$uiLanguage ?? (typeof navigator === 'undefined' ? 'en' : navigator.language),
+			String(page.route.id) === '/pages/[locale]/[slug]'
+				? ((page.params as Record<string, string>).locale ?? '')
+				: undefined
+		)
+	);
 	const pageTitle = $derived(!['/maintenance', '/login', '/dashboard', '/forgot-password', '/reset-password', '/verify-email'].includes(page.route.id ?? ''));
 
 	let ready = $state(false);
@@ -83,7 +99,13 @@
 
 {#snippet content()}
 {#if publicRoute}
+	{#if MenuOutlet && publicMenuPage}
+		<MenuOutlet locale={editorialLocale} placement="shell.main" />
+	{/if}
 	{@render children()}
+	{#if MenuOutlet && publicMenuPage}
+		<MenuOutlet locale={editorialLocale} placement="shell.footer" />
+	{/if}
 {:else}
 	<AppShell>{@render children()}</AppShell>
 {/if}

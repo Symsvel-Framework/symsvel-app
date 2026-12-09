@@ -239,3 +239,13 @@ EN: appApiBlob(path, { maxBytes, mimeType }, { signal, uiLang, translationLang }
 SymSvel est un projet en cours de développement. Pour contribuer, proposer une amélioration ou échanger avec le mainteneur : **[xavier@xavier-tezza.fr](mailto:xavier@xavier-tezza.fr)**.
 
 SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière ! 🍺** (lien PayPal à compléter avant l'ouverture publique).
+
+
+## Navigation native App / Native App navigation
+
+FR : le shell authentifié utilise trois emplacements Menus optionnels : shell.sidebar, shell.main (barre supérieure) et shell.footer. Les pages éditoriales publiques utilisent les mêmes shell.main et shell.footer via le transport anonyme ; jamais de menu métier authentifié sur les écrans de connexion ou callbacks OAuth. Une désactivation ne rend aucun outlet configurable, sans toucher au tableau de bord, au profil, à la déconnexion ou à la maintenance. La CI navigateur assemble Menus et contrôle les trois emplacements, l'absence de shell.topbar, la désactivation et les commandes de compte. Le transport des locales App accepte désormais 2 à 4 lettres de base, conformément à Languages. Qualification conjointe et CT requis.
+
+EN: authenticated App mounts three optional Menus slots: shell.sidebar, shell.main (top bar) and shell.footer. Public editorial pages use the same main/footer through anonymous transport; login and OAuth callbacks never mount authenticated navigation. Disabled slots render no configurable outlet without affecting dashboard, profile, logout or maintenance. Browser CI assembles Menus and verifies all three slots, absence of shell.topbar, deactivation and account controls. App locale transport now accepts 2–4 base letters, matching Languages. Joint qualification and CT required.
+
+
+FR : les groupes de la sidebar App sont repliés par défaut et restent ouverts lorsqu'un descendant interne correspond à la route active ; la qualification navigateur vérifie leur ouverture et fermeture. EN: App sidebar groups start collapsed and remain open when an internal descendant is active; browser qualification covers opening and closing.

@@ -89,3 +89,49 @@ jobs:
         env:
           PUBLIC_API_URL: https://backend.qualification.test
         run: npm run build
+
+  menus-browser:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-menus
+          ref: 44691f8e0fbcf7ca927887ef83e253ab6145f4f7
+          path: .symmenus-ci
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-contents
+          ref: 5fc214d8f9ad618985779b3829a5bb865bdfd038
+          path: .symcontents-ci
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Assemble actual native navigation components
+        run: |
+          set -euo pipefail
+          test ! -e src/lib/modules/menus
+          mkdir -p src/lib/modules/menus src/lib/translations/menus
+          cp .symmenus-ci/app/src/lib/modules/menus/* src/lib/modules/menus/
+          cp .symmenus-ci/app/src/lib/translations/*.ts src/lib/translations/menus/
+          mkdir -p src/lib/modules/contents src/lib/translations/contents 'src/routes/pages/[locale]/[slug]'
+          cp .symcontents-ci/app/src/lib/modules/contents/* src/lib/modules/contents/
+          cp .symcontents-ci/app/src/lib/translations/*.ts src/lib/translations/contents/
+          mkdir -p 'src/lib/modules/contents/routes/pages/[locale]/[slug]'
+          cp '.symcontents-ci/app/src/routes/pages/[locale]/[slug]/+page.svelte' 'src/lib/modules/contents/routes/pages/[locale]/[slug]/+page.svelte'
+          printf '<script lang="ts">import Editorial from "#lib/modules/contents/routes/pages/[locale]/[slug]/+page.svelte";</script>\n<Editorial />\n' > 'src/routes/pages/[locale]/[slug]/+page.svelte'
+          rm -rf .symcontents-ci
+          cp tests/fixtures/menus-browser.fixture src/routes/menus-browser.e2e.ts
+          rm -rf .symmenus-ci
+      - run: npm ci
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test src/routes/menus-browser.e2e.ts
