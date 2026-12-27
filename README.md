@@ -249,3 +249,9 @@ EN: authenticated App mounts three optional Menus slots: shell.sidebar, shell.ma
 
 
 FR : les groupes de la sidebar App sont repliés par défaut et restent ouverts lorsqu'un descendant interne correspond à la route active ; la qualification navigateur vérifie leur ouverture et fermeture. EN: App sidebar groups start collapsed and remain open when an internal descendant is active; browser qualification covers opening and closing.
+
+## CI et livraison des projets / Project CI and delivery
+
+FR : `.github/workflows/project-ci.yml` est la CI des projets applicatifs, versionnée automatiquement lors du push. Elle ne s'exécute pas dans le dépôt officiel, qui conserve sa CI d'intégration. Le workflow `deploy.yml.stub` reste inactif jusqu'à son renommage en `deploy.yml`. Après qualification de la CI d'un push sur `main`, la CD automatique peut livrer seulement le SHA validé, si `PUBLIC_API_URL` et `DEPLOY_PATH` ont été configurés (par le Setup de production ou manuellement une fois l'hébergement prêt). Le dispatch du Setup ou d'un mainteneur exige aussi une CI verte du SHA courant. Avant la production, ne renseignez pas les deux variables. La mise à jour native préserve les workflows actifs personnalisés : reportez volontairement les changements du stub dans votre workflow.
+
+EN: `.github/workflows/project-ci.yml` is tracked in application projects and skips the official framework repository. Activate the deployment stub as `deploy.yml`. Automatic delivery requires a successful same-repository push Project CI on main and configured production `PUBLIC_API_URL` and `DEPLOY_PATH`. Manual Setup/maintainer dispatch also requires green CI for the exact current revision. Active customized workflows remain project-owned; apply updated stub changes explicitly.
